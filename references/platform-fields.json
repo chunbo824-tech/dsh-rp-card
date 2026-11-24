@@ -1,12 +1,15 @@
 {
   "version": 1,
   "status": "authoritative-v1",
-  "updatedAt": "2026-11-12",
+  "updatedAt": "2026-11-24",
   "note": "权威字段库（单一来源，v1 定稿）。登记＝插件能理解这个键；映射＝v2 导出时写到对应 v2 键；aliases 是平台每次导出随机抽的同义键池。平台导出每次随机、v2 只是导入契约；新增观测必须同时更新本文件、lib/core.js 与测试。",
   "platformBehaviors": {
     "exportKeys": "每次导出独立随机抽一套同义键名（同卡三次键名均不同，值一致）",
     "importContract": "v2 标准 40 键可导入；平台读取数据；导出不回同样键名",
-    "exportMayOmit": ["ps_chats/preset_chats（预设对话，平台界面仍在但导出可能为空）", "cvr_tiny（封面缩略，设置封面后导出仍为空）"],
+    "exportMayOmit": [
+      "ps_chats/preset_chats（预设对话，平台界面仍在但导出可能为空）",
+      "cvr_tiny（封面缩略，设置封面后导出仍为空）"
+    ],
     "autoSummary": "1=开启、2=关闭；平台会读 extras 里的 ai_summary_config/ai_s_config，v2 导入件已剔除并保持默认关闭",
     "images": "本地上传后导出为平台 CDN URL；封面/桌面/手机背景带 https://，CG image_url 不带协议头，音乐在 bg-music.catai.wiki",
     "platformRewrite": "opening_statement 导入后被改写为「選擇一段开场白」（待确认是否平台默认行为）",
@@ -22,7 +25,8 @@
     "D": "测试/平台导出/作品-x-20261112-141213.json",
     "E": "测试/平台导出/作品-x-20261112-143040.json",
     "F": "测试/平台导出/作品-x-20261112-143354.json",
-    "G": "测试/平台导出/作品-x-20261112-144446.json"
+    "G": "测试/平台导出/作品-x-20261112-144446.json",
+    "11-24": "作品-📜上古卷轴5：从⛓️奴漫城⛓️开始-20261124-155724.json"
   },
   "fields": [
     {
@@ -130,7 +134,8 @@
         "ptx",
         "pre_text",
         "pretxt",
-        "pre_tx"
+        "pre_tx",
+        "prefix_txt"
       ],
       "evidence": [
         "11-05",
@@ -142,7 +147,8 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "11-24"
       ],
       "semantics": "玩家输入判定；末尾「以下为玩家输入：」"
     },
@@ -221,7 +227,8 @@
         "lore_bk",
         "worldbook",
         "world_bk",
-        "world_book"
+        "world_book",
+        "wbook"
       ],
       "evidence": [
         "11-05",
@@ -233,7 +240,8 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "11-24"
       ],
       "semantics": "12 字段条目数组"
     },

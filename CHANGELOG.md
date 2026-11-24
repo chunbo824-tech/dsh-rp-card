@@ -1,5 +1,14 @@
 # 更新记录
 
+## 1.7.8
+
+平台随机键名补登记：前置词 `prefix_txt`、世界书 `wbook`。
+
+- 2026-11-23 / 11-24 平台导出件里，前置词抽到 `prefix_txt`、世界书抽到 `wbook`；`card_review` ingest 读成空，审计与导出会丢字段（世界书 0 条、前置词 0 字），需要手工补。
+- `references/platform-fields.json`：`ptx` 同义词池加 `prefix_txt`，`wb` 同义词池加 `wbook`，新增证据 `11-24`，`updatedAt` 更新到 2026-11-24。
+- `lib/core.js` 的 `FIELD_ALIASES` 同步两个键；`tests/platform-fields.test.mjs` 的双向一致断言自动覆盖。
+- 行为不变，仅读入兼容；测试总数 127。
+
 ## 1.7.7
 
 面板交互规范重写：撤销「消息内禁用 radio」的结论，改为按条件使用，并把实测风险固化成规范。
