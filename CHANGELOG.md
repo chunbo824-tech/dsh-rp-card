@@ -1,5 +1,24 @@
 # 更新记录
 
+## 1.7.10
+
+完整卡修改流程：给完整卡加功能/改功能时，先判归属、再精准读章节。
+
+- 新增 `docs/supplements/完整卡修改.md`：按「改的对象 × 生效时机」判定归属（writing/profile/chat/variables/跨部分）、需求→章节对照表、分部分易错点、附录 A 正则链验证 / B 世界书核验 / C 面板数据链。
+- 系统提示词新增「完整卡修改（用户给完整卡，要求改/加功能）」段：判定归属不靠关键词、只读对应小节、改前核对相关字段与依赖、改正则跑正则链、改世界书/面板按附录核验、交互类先读 docs/3 §2.6 与 §7.3、只做本次要求并回归既有玩法；与上传卡评估分流（要评估才走 `card_review`）。
+- README 新增「给完整卡改功能」章节。
+- 系统提示词新增「交付纪律」：处理文本工作时只输出任务要求的内容，不擅自添加状态说明、范围声明、免责声明、注释或解释，用户要求原文时逐字保留；交付产物只写实现结果，不复述需求、过程、工作范围、未实现项或操作说明。
+- 仅文档与提示词，代码行为不变；测试总数 127。
+
+## 1.7.9
+
+平台随机键名补登记（第二批）：导出件 `builtInCss`、`re_replaces`、`ttl` 等 10 个未登记键。
+
+- 2026-11-24 21:06 平台导出件（能工智人.json）与 09:53 / 20:34 / 11-24 历史件对照，锁定 11 个未登记键，其中 10 个已推定映射：`builtInCss`→`built_in_css`、`re_replaces`→`rgx_rep`、`ttl`→`title`、`is_anonymous`→`ianon`、`cover_sm`→`cover_tiny`、`short_cmds`→`shortcut_commands`、`ptype`→`preset_tp`、`cov`→`cvr`、`ctg`→`category`、`banned_wd`→`ban_wd`；`show_scope` 含义未确认，暂不登记。
+- 未登记时 `card_review` 读不到 CSS 与正则（ingest 显示 0 字 / 0 条），导出会把修改丢掉；本次补登后可直接识别。
+- `references/platform-fields.json` 同步 10 个同义键，新增证据 `09-53` / `20-34` / `21-06`，`updatedAt` 保持 2026-11-24。
+- `lib/core.js` 的 `FIELD_ALIASES`（title / built_in_css / rgx_rep）与 `PLATFORM_KEY_ALIASES`（ianon / cover_tiny / shortcut_commands / preset_tp / cvr / category / ban_wd）同步；测试总数 127 全过。
+
 ## 1.7.8
 
 平台随机键名补登记：前置词 `prefix_txt`、世界书 `wbook`。

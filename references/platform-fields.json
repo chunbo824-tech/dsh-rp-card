@@ -26,7 +26,10 @@
     "E": "测试/平台导出/作品-x-20261112-143040.json",
     "F": "测试/平台导出/作品-x-20261112-143354.json",
     "G": "测试/平台导出/作品-x-20261112-144446.json",
-    "11-24": "作品-📜上古卷轴5：从⛓️奴漫城⛓️开始-20261124-155724.json"
+    "11-24": "作品-📜上古卷轴5：从⛓️奴漫城⛓️开始-20261124-155724.json",
+    "09-53": "作品-📜上古卷轴5：从⛓️奴漫城⛓️开始-20261123-095314.json",
+    "20-34": "作品-📜上古卷轴5：从⛓️奴漫城⛓️开始-20261123-203440.json",
+    "21-06": "能工智人.json（2026-11-24 21:06 平台导出）"
   },
   "fields": [
     {
@@ -43,7 +46,8 @@
         "name",
         "card_name",
         "nm",
-        "app_name"
+        "app_name",
+        "ttl"
       ],
       "evidence": [
         "11-05",
@@ -55,7 +59,8 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "11-24"
       ],
       "semantics": "作品名；第一部分写作时命名"
     },
@@ -289,7 +294,8 @@
         "bicss",
         "builtin_css",
         "inner_css",
-        "builtCss"
+        "builtCss",
+        "builtInCss"
       ],
       "evidence": [
         "11-05",
@@ -301,7 +307,8 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "21-06"
       ],
       "semantics": "第三部分聊天页样式"
     },
@@ -318,7 +325,8 @@
         "rgx_rep",
         "regex_replaces",
         "rrep",
-        "regex_rp"
+        "regex_rp",
+        "re_replaces"
       ],
       "evidence": [
         "11-05",
@@ -330,7 +338,8 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "21-06"
       ],
       "semantics": "第三部分正则规则数组"
     },
@@ -519,7 +528,8 @@
         "ianon",
         "is_anon",
         "anonymous",
-        "anon"
+        "anon",
+        "is_anonymous"
       ],
       "evidence": [
         "11-05",
@@ -531,7 +541,9 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "21-06",
+        "20-34"
       ],
       "semantics": "匿名发布"
     },
@@ -602,7 +614,8 @@
         "ban_wd",
         "block_wd",
         "banned_words",
-        "bw"
+        "bw",
+        "banned_wd"
       ],
       "evidence": [
         "11-05",
@@ -614,7 +627,8 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "11-24"
       ],
       "semantics": "禁用词数组"
     },
@@ -720,7 +734,8 @@
       "exportMode": "mapped",
       "aliases": [
         "preset_tp",
-        "preset_type"
+        "preset_type",
+        "ptype"
       ],
       "evidence": [
         "11-05",
@@ -730,7 +745,9 @@
         "C",
         "E",
         "F",
-        "G"
+        "G",
+        "09-53",
+        "20-34"
       ],
       "semantics": "语义待确认；默认 1"
     },
@@ -774,7 +791,8 @@
         "category",
         "cate",
         "categ",
-        "cat"
+        "cat",
+        "ctg"
       ],
       "evidence": [
         "11-05",
@@ -786,7 +804,8 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "20-34"
       ],
       "semantics": "作品分类"
     },
@@ -829,7 +848,8 @@
       "aliases": [
         "cover_tiny",
         "cov_tn",
-        "cvr_tiny"
+        "cvr_tiny",
+        "cover_sm"
       ],
       "evidence": [
         "11-10",
@@ -837,7 +857,8 @@
         "B",
         "D",
         "E",
-        "G"
+        "G",
+        "09-53"
       ],
       "exportMayOmit": true,
       "semantics": "封面缩略；设置封面后导出可能仍为空（平台导出遗漏）"
@@ -855,7 +876,8 @@
         "cvr",
         "cvr_url",
         "cover",
-        "cover_img"
+        "cover_img",
+        "cov"
       ],
       "evidence": [
         "11-05",
@@ -867,7 +889,9 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "09-53",
+        "20-34"
       ],
       "semantics": "封面 URL"
     },
@@ -1097,7 +1121,8 @@
         "shortcut_commands",
         "scmd",
         "sc_cmds",
-        "shortcut_cmd"
+        "shortcut_cmd",
+        "short_cmds"
       ],
       "evidence": [
         "11-05",
@@ -1108,7 +1133,8 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "09-53"
       ],
       "semantics": "快捷指令列表"
     },
