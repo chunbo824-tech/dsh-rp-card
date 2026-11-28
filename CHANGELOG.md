@@ -1,5 +1,14 @@
 # 更新记录
 
+## 1.7.13
+
+新增头像与图像呈现工具 `card_avatar`。
+
+- 新工具 `card_avatar`（`guide` / `css` / `check`）：用户要求换头像、头像自定义、头像切换或多角色头像时启动；`guide` 输出纯净操作指南，`css` 生成覆盖平台头像位的 CSS，`check` 检查卡的 `built_in_css` / `pre_prompt` 是否实现覆盖与 `data-c` 切换。
+- 新增 `lib/avatar.js`（纯函数，不调模型）与 `docs/supplements/头像呈现.md`（操作指南）。
+- 系统提示词新增「头像与图像呈现」段：固定头像用 CSS 覆盖（不依赖 AI）；多角色用 `data-who` 标记 + `:has([data-c])` 切换；玩家自定义复制到「自定义配置里的内置 CSS」；覆盖头像位需同时让内部 `img` 透明。
+- 新增 `tests/avatar.test.mjs`（10 项）；`inject.test.mjs` 工具清单同步；测试总数 137。
+
 ## 1.7.12
 
 档案页补平台容器与沙箱环境约束。

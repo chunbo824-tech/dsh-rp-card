@@ -13,6 +13,7 @@ import { keyStatus } from './lib/image-setup.js';
 import { loadManifest } from './lib/assets.js';
 import { evaluateAction } from './lib/evaluate.js';
 import { reviewAction, REVIEW_ACTIONS } from './lib/review.js';
+import { avatarAction, AVATAR_ACTIONS } from './lib/avatar.js';
 import { resolveVisionDelegate } from './lib/vision.js';
 
 // 视觉检查委托目标：环境变量 > profile 的 subagent 允许列表首个 DeepSeek 项 > 兜底。
@@ -1153,6 +1154,55 @@ export function apply(ctx) {
 
   bindService(ctx, 'tools', (c, tools) => {
     c.effect(() => tools.register({
+      name: 'card_avatar',
+      description: '头像与图像呈现工具：用户要求「换头像 / 头像自定义 / 头像切换 / 多角色头像」时使用。动作：guide（纯净操作指南：固定头像、多角色切换、玩家自定义三步）→ css（根据玩家与 NPC 图片地址生成覆盖平台头像位的 CSS）→ check（检查卡的 built_in_css / pre_prompt 是否已实现头像覆盖与 data-c 切换）。工具不调模型，不改卡。',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: AVATAR_ACTIONS, description: '动作：guide / css / check' },
+          player_url: { type: 'string', description: 'css：玩家头像图片直链' },
+          npc: {
+            type: 'array',
+            description: 'css：NPC 头像列表 [{ name: 角色标准名, url: 图片直链 }]',
+            items: {
+              type: 'object',
+              properties: { name: { type: 'string' }, url: { type: 'string' } },
+              required: ['name', 'url'],
+            },
+          },
+          built_in_css: { type: 'string', description: 'check：卡的 built_in_css' },
+          pre_prompt: { type: 'string', description: 'check：卡的 pre_prompt（输出格式）' },
+        },
+        required: ['action'],
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: { ok: { type: 'boolean' }, action: { type: 'string' }, output: { type: 'string' } },
+          required: ['ok', 'action', 'output'],
+        },
+        render: (_args, value) => [
+          { type: 'text', text: value && typeof value.output === 'string' ? value.output : JSON.stringify(value, null, 2) },
+        ],
+      },
+      execute: async (args) => {
+        const act = args && args.action ? String(args.action) : 'guide';
+        try {
+          const result = avatarAction({ ...(args || {}) });
+          return {
+            ok: true,
+            action: act,
+            output: result.guide ? result.guide : JSON.stringify(result, null, 2),
+          };
+        } catch (e) {
+          return { ok: false, action: act, output: `错误：${e && e.message ? e.message : String(e)}` };
+        }
+      },
+    }));
+  });
+
+  bindService(ctx, 'tools', (c, tools) => {
+    c.effect(() => tools.register({
       name: 'card_library',
       description: '同人/改编/参考材料的资料库流程：把用户给的小说、剧本、设定集、游戏文本整理成可回查的资料库，再取舍成世界书条目。动作：status（当前阶段）→ ingest（导入材料并切分）→ commit（写入带原文证据的条目）→ allocate（算两套取舍方案）→ propose（生成方案文档给用户选）→ approve（记录用户选定）→ write（生成世界书条目并校验）→ visual（视觉参考交付）→ pause / resume / next-batch / usage。工具不调模型：切分、校验、存储由它做，抽取由你完成。',
       parameters: {
@@ -1417,6 +1467,14 @@ export function apply(ctx) {
         '- 交互类改动先读 docs/3 §2.6 与 §7.3 现行条文：radio/折叠的机制选择、label 与控件关联、`replace_text` 不写 `checked`、默认态用 `:not(:has(input:checked))` 兜底。',
         '- 只做本次要求的事，不顺手重做整卡；改完回归主奴线三栏 / 自由人两栏 / 奴隶表 / 背包 / 声望块 / 折叠。',
         '- 用户只要评估不要改 → 走上传卡评估流程；不要为了改功能先跑完整 audit。',
+        '',
+        '## 头像与图像呈现（工具 card_avatar）',
+        '触发：用户要求「换头像 / 头像自定义 / 头像切换 / 多角色头像」时，先调用 `card_avatar`（action=guide）拿操作指南，再按指南实现；实现后用 action=check 自检。',
+        '- 固定头像（玩家 / 单角色 AI）：CSS 覆盖 `#customized-question-avatar` / `#customized-answer-avatar`（容器背景图 + 内部 `img{opacity:0}`），**不依赖 AI**；',
+        '- 多角色切换：输出格式要求每条消息前输出 `<span data-who data-c="角色标准名"></span>`，CSS 用 `:has([data-c="名字"])` 切换该条消息的头像位，并保留默认头像兜底；',
+        '- 玩家自定义：用 `card_avatar`（action=css）生成覆盖 CSS，让玩家复制到平台的「**自定义配置里的内置 CSS**」——不要写成「自定义 CSS」；',
+        '- `data-c` 必须与角色档案、状态栏、世界书的角色名逐字一致；一条消息只有一个头像位，多角色同屏时拆成多条消息；',
+        '- 前端选图只能本地预览、无法上传；不要在卡里承诺自动上传或自动写入 CSS。',
         '',
         '## 教学模式（默认关闭）',
         '默认按正常节奏干活，不讲解原理。',
