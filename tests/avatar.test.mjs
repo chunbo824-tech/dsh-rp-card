@@ -41,7 +41,7 @@ test('checkAvatarCard：实现完整时识别', () => {
     '#customized-answer [data-who]{display:none}',
     '#customized-answer:has([data-c="苏小小"]) #customized-answer-avatar{background-image:url("c")}',
   ].join('\n');
-  const r = checkAvatarCard({ built_in_css: css, pre_prompt: '输出 <span data-who data-c="苏小小"></span>' });
+  const r = checkAvatarCard({ built_in_css: css, pre_prompt: '每轮先判定当前主交互角色，输出 <span data-who data-c="苏小小"></span>' });
   assert.equal(r.flags.hasPlayer, true);
   assert.equal(r.flags.hasAnswer, true);
   assert.equal(r.flags.hasSwitch, true);
@@ -61,6 +61,22 @@ test('avatarAction：guide 返回操作指南', () => {
   const r = avatarAction({ action: 'guide' });
   assert.match(r.guide, /固定头像/);
   assert.match(r.guide, /自定义配置里的内置 CSS/);
+  assert.match(r.guide, /前端插入与玩家文案/);
+  assert.match(r.guide, /当前主交互角色/);
+});
+
+test('checkAvatarCard：多角色切换但提示词缺判定规则时提示', () => {
+  const css = '#customized-answer:has([data-c="A"]) #customized-answer-avatar{background-image:url("x")}';
+  const r = checkAvatarCard({ built_in_css: css, pre_prompt: '输出 <span data-who data-c="A"></span>' });
+  assert.equal(r.flags.hasWhoRule, false);
+  assert.ok(r.suggestions.some(s => s.includes('当前主交互角色')));
+});
+
+test('checkAvatarCard：提示词含判定规则时识别', () => {
+  const css = '#customized-answer:has([data-c="A"]) #customized-answer-avatar{background-image:url("x")}';
+  const ppt = '每轮先判定当前主交互角色，用标准名输出 <span data-who data-c="A"></span>。';
+  const r = checkAvatarCard({ built_in_css: css, pre_prompt: ppt });
+  assert.equal(r.flags.hasWhoRule, true);
 });
 
 test('avatarAction：css 与 check 分发', () => {
