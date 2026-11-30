@@ -645,7 +645,8 @@
         "no_css_mod",
         "dcm",
         "dis_css_mod",
-        "disable_cssmod"
+        "disable_cssmod",
+        "disable_css_mod"
       ],
       "evidence": [
         "11-05",

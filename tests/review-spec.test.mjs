@@ -42,7 +42,7 @@ assert.match(prompt, /用户明确同意/, 'apply 前必须用户同意');
 
 // 2. 版本与更新记录
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-assert.match(pkg.version, /^\d+\.\d+\.\d+$/, '版本号必须三段式');
+assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, '版本号必须是三段式（允许预发布后缀）');
 assert.equal(core.FLOW_VERSION, '1.7.0');
 assert.ok(pkg.files.includes('lib/**'), 'lib/** 必须在打包白名单里');
 const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');

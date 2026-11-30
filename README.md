@@ -36,6 +36,7 @@ dsh plugin --profile desktop add /绝对路径/dsh-rp-card
 
 - 一个对话工具 `card_build`（从零做卡）
 - 一个对话工具 `card_review`（上传自制卡做评估与优化）
+- 一个对话工具 `trigger_check`（按需检查世界书触发机制；只出本地报告/本地 viewer，不改卡）
 - 斜杠命令 `/card-build` 与 `/card-review`
 - 设置页「插件 → 图像能力」
 - 生成图像时的设置弹窗

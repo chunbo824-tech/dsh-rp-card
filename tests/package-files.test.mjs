@@ -25,4 +25,10 @@ const coversDocs = pkg.files.some((f) => f === 'docs/**' || f === 'docs/suppleme
 assert.ok(coversDocs, 'files 必须包含 docs/**');
 assert.ok(fs.existsSync(path.join(root, 'docs/supplements/资料库.md')), '资料库.md 应存在');
 
+// 5. 本地 viewer 也必须随包分发；lib/viewer-server.js 会按 plugin/viewer 读静态文件
+const coversViewer = pkg.files.some((f) => f === 'viewer/**' || f === 'viewer');
+assert.ok(coversViewer, 'files 必须包含 viewer/**，否则本地 viewer 在 npm 包里 404');
+assert.ok(fs.existsSync(path.join(root, 'viewer/index.html')), 'viewer/index.html 应存在');
+assert.ok(fs.existsSync(path.join(root, 'viewer/app.js')), 'viewer/app.js 应存在');
+
 console.log('package files tests passed');

@@ -15,6 +15,8 @@ import { evaluateAction } from './lib/evaluate.js';
 import { reviewAction, REVIEW_ACTIONS } from './lib/review.js';
 import { avatarAction, AVATAR_ACTIONS } from './lib/avatar.js';
 import { resolveVisionDelegate } from './lib/vision.js';
+import { triggerCheckAction } from './lib/trigger-check.js';
+import { startViewer } from './lib/viewer-server.js';
 
 // 视觉检查委托目标：环境变量 > profile 的 subagent 允许列表首个 DeepSeek 项 > 兜底。
 const VISION = resolveVisionDelegate();
@@ -1366,6 +1368,73 @@ export function apply(ctx) {
     }));
   });
 
+  bindService(ctx, 'tools', (c, tools) => {
+    c.effect(() => tools.register({
+      name: 'trigger_check',
+      description: '按需检查世界书触发机制：静态结构 + Go RE2 兼容 + 样例模拟；只出报告/本地 viewer，不改卡。只在用户明确要求触发词检查 / 世界书精写 / 为什么没触发 / 改触发词时调用；不要自动调用，不参与 PASS。',
+      parameters: {
+        type: 'object',
+        properties: {
+          out: { type: 'string', description: '作品目录；省略为当前会话工作区' },
+          file: { type: 'string', description: '卡 JSON 或写卡阶段 JSON；省略时找 card.json' },
+          text: { type: 'string', description: '直接给卡 JSON 文本（与 file 二选一）' },
+          samples: {
+            type: 'array',
+            description: '样例：[{ player, ai?, turn? }]；有样例才做本地模拟',
+            items: {
+              type: 'object',
+              properties: {
+                player: { type: 'string', description: '玩家输入' },
+                ai: { type: 'string', description: '上一轮 AI 输出（可选）' },
+                turn: { type: 'number', description: '轮次（可选）' },
+              },
+              required: ['player'],
+            },
+          },
+          windowTurns: { type: 'number', description: 'AI 侧窗口；默认 5' },
+          mode: { type: 'string', enum: ['auto', 'static', 'simulate'], description: '默认 auto；static 只做静态检查' },
+          serve: { type: 'boolean', description: '本地检查时启动/复用本地 viewer' },
+        },
+        required: [],
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            action: { type: 'string' },
+            output: { type: 'string' },
+            report: { type: 'string' },
+            viewerUrl: { type: 'string' },
+          },
+          required: ['ok', 'action', 'output'],
+        },
+        render: (_args, value) => [
+          { type: 'text', text: value && typeof value.output === 'string' ? value.output : JSON.stringify(value, null, 2) },
+        ],
+      },
+      execute: async (args) => {
+        try {
+          const sessionCwd = await resolveCwd(pluginCtx);
+          const base = path.resolve(String(sessionCwd || process.cwd()));
+          const out = args && args.out ? path.resolve(base, String(args.out)) : base;
+          const result = triggerCheckAction(args || {}, out);
+          let viewerUrl = '';
+          if (args && args.serve && result.live) {
+            const viewer = await startViewer({ livePath: result.live });
+            viewerUrl = viewer.url;
+          }
+          const output = [result.output, viewerUrl ? `本地 viewer（本地检查，非平台实测）：${viewerUrl}` : '']
+            .filter(Boolean)
+            .join('\n');
+          return { ok: true, action: 'check', output, report: result.report, viewerUrl };
+        } catch (e) {
+          return { ok: false, action: 'check', output: `错误：${e && e.message ? e.message : String(e)}`, report: '', viewerUrl: '' };
+        }
+      },
+    }));
+  });
+
   bindService(ctx, 'systemPrompt', (c, prompts) => {
     c.effect(() => prompts.section({
       name: 'rp-card-workflow',
@@ -1615,6 +1684,13 @@ export function apply(ctx) {
         '- 再按锚点判档：只能取 0/1/3/5，不允许中间档；每档必须附一句原文引用。N/A 仅限 S2 / S5–S8 / M5 / X1–X3，且必须写理由与引用；拿不准取较低档并写明犹豫点。',
         '- 最后 `card_evaluate submit`：传 gates（G1/G2/G3）、anchors、evidence、na、preset、strengths/weaknesses/advice/keep，以及 memory_rounds 或 memory_setting + ai_summary。',
         '- 准入任一不通过＝不合格，终止评分，不硬凑分数。工具只做折算与审计，不改作品；报告写入 `qa/evaluation.md`。评分只衡量工程完成度，不衡量作品价值。',
+        '',
+        '## 触发词检查（独立工具，按需）',
+        '只有在用户明确要求“触发词检查 / 世界书精写 / 为什么没触发 / 改触发词”时，才调用 `trigger_check`。',
+        '不要在四部分交付、PASS、assemble、card_review 中自动调用；它只出报告，不改卡，不参与 PASS。',
+        '- 本地检查：`trigger_check` 写报告到 `card-build/trigger-check/`，并启动/复用本地 viewer；把本地网址告诉玩家，并明确说“这是本地检查，不是平台实测”。',
+        '- 平台实测：玩家在平台实际跑卡。WB214 出现时，必须等玩家明确告知“平台实测有效”后才可 pass；本地 viewer 的结果不能代替平台实测。',
+        '- 如果玩家说平台不触发：按 WB214 的两条路修（改 `_or_` 或删条），再走本地检查/平台实测。',
         '',
         '## 文件编辑与编码',
         '- 禁止用 PowerShell `Get-Content -Raw` + `Set-Content -Encoding UTF8` 改写含中文的 UTF-8 文件：Windows PowerShell 会按 ANSI 解码 UTF-8，造成不可逆乱码。',

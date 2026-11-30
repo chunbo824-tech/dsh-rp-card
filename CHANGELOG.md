@@ -1,5 +1,18 @@
 # 更新记录
 
+## 1.7.15-beta.1
+
+测试版：世界书触发机制检查 `trigger_check` + Go RE2 兼容层 + 本地 viewer。
+
+- 新增 `trigger_check`（按需）：静态结构、RE2 兼容检查、样例模拟、报告与本地 viewer 数据；只出报告，不改卡。
+- 新增 `lib/re2.js`、`lib/trigger-engine.js`、`lib/card-import.js`、`lib/trigger-check.js`、`lib/viewer-server.js`；`viewer/` 随包分发。
+- `lintWorldbook` 新增 WB214（warning + `platformTestRequired`）、WB215、WB216、WB217；`matchWorldbook` 正则分支改走 RE2 兼容层。
+- `docs/1-写卡提示词.txt` 模块四末尾追加“触发机制类型与约束（补充）”；`README` 增加工具说明。
+- 系统提示词增加按需调用、本地检查/平台实测区分、WB214 平台确认门。
+- 测试总数 168。
+- 测试版风险：本地 viewer 是本地检查，不是平台实测；WB214 需玩家在平台实测有效并告知后才可 Pass；AI 侧正则、AI 侧 `$`/`\z`、`depth` 计数、`probability`/`sort` 语义仍未平台实测。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.7.14`；或 GitHub 稳定版本；作品目录与 `.card-build` 不受影响。
+
 ## 1.7.14
 
 补充 `card_avatar` 的文档与工具指南（1.7.13 的 npm 包为补文档前版本）。

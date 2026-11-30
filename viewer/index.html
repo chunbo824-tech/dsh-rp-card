@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>本地检查 · trigger_check</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <strong id="cardName">trigger_check</strong>
+        <span class="muted">本地检查（非平台实测）</span>
+      </div>
+      <div class="muted" id="status">载入中…</div>
+    </header>
+    <main class="app">
+      <section class="panel chat-panel">
+        <div class="panel-head">
+          <span>对话</span>
+          <span class="muted">玩家（仿） / AI（子智能体）</span>
+        </div>
+        <div id="chat" class="chat"></div>
+      </section>
+      <section class="panel ctx-panel">
+        <div class="panel-head">
+          <span>本轮上下文</span>
+          <span class="muted">默认折叠</span>
+        </div>
+        <div id="turnPicker" class="turn-picker"></div>
+        <details id="ctx">
+          <summary>上下文（点击展开）</summary>
+          <div class="ctx-body">
+            <nav id="ctxNav" class="ctx-nav"></nav>
+            <div id="ctxPane" class="ctx-pane"><div class="muted">展开后选择左侧条目</div></div>
+          </div>
+        </details>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
