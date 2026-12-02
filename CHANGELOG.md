@@ -1,5 +1,15 @@
 # 更新记录
 
+## 1.7.15-beta.3
+
+Trusted Publishing（OIDC）验证版；功能与 1.7.15-beta.2 相同。
+
+- 仅版本号变更，用于验证 npm Trusted Publisher（GitHub Actions `release.yml`）与 npm 发布链路；不包含功能改动。
+- 发布方式改为 CI tag 触发，本地不再执行 `npm publish`。
+- 测试总数 173。
+- 风险：验证发布本身不影响用户功能；若 OIDC 验证失败，保留 1.7.15-beta.2 作为回退。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.7.15-beta.2`。
+
 ## 1.7.15-beta.2
 
 测试版：触发词检查工作流修正 + 本地测试站（子智能体只读 / 本地 API + 站点保存）。
