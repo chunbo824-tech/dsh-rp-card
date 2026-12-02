@@ -156,3 +156,101 @@ pre.code {
   .ctx-panel { max-height: 78vh; }
   .ctx-body { grid-template-columns: 1fr; }
 }
+
+.hidden { display: none !important; }
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+button.primary,
+button.danger,
+button.ghost {
+  border-radius: 8px;
+  padding: 7px 12px;
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--text);
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+button.ghost { background: transparent; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+.setup {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, .28);
+}
+.setup-card {
+  width: min(720px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, .18);
+}
+.setup-card h2 { margin: 0 0 6px; font-size: 20px; }
+.setup-choice {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f8fafc;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.setup-choice:hover { border-color: var(--accent); background: var(--soft); }
+.setup-choice strong { font-size: 14px; }
+.setup-choice span { color: var(--muted); font-size: 12px; }
+.setup-note { margin: 14px 0 0; }
+
+.key-panel {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #fbfdff;
+}
+.key-panel input { flex: 1; min-width: 0; }
+
+.composer {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: #fff;
+}
+.composer input { flex: 1; min-width: 0; }
+
+input[type="text"],
+input[type="password"] {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text);
+  background: #fff;
+}
+input:focus { outline: 2px solid #bfdbfe; outline-offset: 1px; }
+
+.empty { padding: 24px 4px; }
+

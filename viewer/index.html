@@ -3,25 +3,72 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>本地检查 · trigger_check</title>
+    <title>本地测试 · 世界书触发检查</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <header class="top">
       <div class="brand">
-        <strong id="cardName">trigger_check</strong>
-        <span class="muted">本地检查（非平台实测）</span>
+        <strong id="cardName">本地测试</strong>
+        <span class="muted" id="modeLabel">载入中…</span>
       </div>
-      <div class="muted" id="status">载入中…</div>
+      <div class="header-actions">
+        <span class="muted">本地检查（非平台实测）</span>
+        <span class="muted" id="status"></span>
+        <button id="switchBtn" class="ghost hidden" type="button">切换模式</button>
+        <button id="endBtn" class="danger hidden" type="button">结束测试</button>
+      </div>
     </header>
-    <main class="app">
+
+    <div id="setup" class="setup hidden">
+      <div class="setup-card">
+        <h2>选择测试方式</h2>
+        <p class="muted">第一次使用先选一次；选择会保存在本机，不随插件升级丢失。</p>
+        <button class="setup-choice" data-mode="local" data-backend="subagent" type="button">
+          <strong>子智能体（只读）</strong>
+          <span>在 DSH 内跑，不填 API Key；页面只读，没有结束按钮。</span>
+        </button>
+        <button class="setup-choice" data-mode="local" data-backend="api" type="button">
+          <strong>本地 API（可交互）</strong>
+          <span>完整本地聊天测试；需要填写 DeepSeek API Key，记在你的 key 上。</span>
+        </button>
+        <p class="muted setup-note">只读模式没有结束按钮；本地 API 模式才有“结束测试”，它停的是后台测试服务，不是浏览器标签。</p>
+      </div>
+    </div>
+
+    <div id="consent" class="setup hidden">
+      <div class="setup-card">
+        <h2>允许本机保存本地测试站吗？</h2>
+        <p class="muted">站点文件会复制到 `D:\rp-card\site`；站点配置与 DeepSeek API key 保存在 `~/.dsh`。都只在本机，不上传；key 文件权限 0600。仅本次则只放内存，关闭后不再保留。</p>
+        <button id="consentAllow" class="setup-choice" type="button">
+          <strong>允许保存</strong>
+          <span>站点文件落到 D:\rp-card\site；下次打开、换新卡都复用，不反复重建。</span>
+        </button>
+        <button id="consentSession" class="setup-choice" type="button">
+          <strong>仅本次</strong>
+          <span>只在当前测试服务内保存；结束后丢弃。</span>
+        </button>
+      </div>
+    </div>
+
+    <main class="app" id="app">
       <section class="panel chat-panel">
         <div class="panel-head">
           <span>对话</span>
-          <span class="muted">玩家（仿） / AI（子智能体）</span>
+          <span class="muted" id="chatHint">玩家（仿） / AI</span>
+        </div>
+        <div id="keyPanel" class="key-panel hidden">
+          <input id="keyInput" type="password" autocomplete="off" placeholder="DeepSeek API Key（只保存在本机）" />
+          <button id="saveKey" class="primary" type="button">保存</button>
+          <span id="keyStatus" class="muted"></span>
         </div>
         <div id="chat" class="chat"></div>
+        <div id="composer" class="composer hidden">
+          <input id="playerInput" type="text" autocomplete="off" placeholder="输入玩家这一轮说的话" />
+          <button id="sendBtn" class="primary" type="button">发送</button>
+        </div>
       </section>
+
       <section class="panel ctx-panel">
         <div class="panel-head">
           <span>本轮上下文</span>
@@ -37,6 +84,7 @@
         </details>
       </section>
     </main>
+
     <script src="/app.js"></script>
   </body>
 </html>

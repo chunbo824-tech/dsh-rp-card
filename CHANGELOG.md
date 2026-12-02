@@ -1,5 +1,23 @@
 # 更新记录
 
+## 1.7.15-beta.2
+
+测试版：触发词检查工作流修正 + 本地测试站（子智能体只读 / 本地 API + 站点保存）。
+
+- `trigger_check`：
+  - 新增结构预检 `mode=precheck`（残缺分隔符、字面 or/and、空布尔词）；明确语义死词靠全局模拟或语言模型语义检查，不再用机械词表（移除 WB219）。
+  - 新增条目/触发词覆盖、样例来源（AI 自测 / 用户输入）、轮次硬门；模拟缺来源、缺样例或轮次不足时拒绝。
+  - 系统提示词改为：先结构预检；跑本地模拟前先问测试方式与轮次；用户输入每轮三条示例 + 一条自拟；平台实测由玩家执行。
+- 新增 `local_test` 工具与本地测试页：
+  - 同一页面两种后端：子智能体只读（无输入、无 key、无结束按钮）；本地 API 可交互（key 输入、聊天、结束按钮）。
+  - 本地 API 用 `buildTurn` 把 `ppt` + `value_region=1` 命中拼成 system，把 `ptx` / 玩家输入 / `post_text` 拼成 user，再调用 DeepSeek；等待脚本默认等结束，不轮询。
+  - 结束按钮停本地测试服务/等待，不关浏览器标签。
+  - 首次授权后把站点前端复制到 `D:\rp-card\site`，已存在不覆盖；D 不可用时回退插件自带 viewer。站点配置和 key 仍存 `~/.dsh`，仅授权后落盘。
+- `docs/1-写卡提示词.txt` 模块四开头前移触发机制类型表与触发设计顺序；`references/writing-spec-trigger-rules.json` 同步。
+- 测试总数 173。
+- 风险：本地测试站是本地近似，不是平台实测；`depth` / `probability` / `sort` 的平台行为未模拟；站点复制后不随插件页面更新；API 模式消耗用户自己的 DeepSeek key。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.7.15-beta.1` 或 `1.7.14`；作品目录与 `.card-build` 不受影响。
+
 ## 1.7.15-beta.1
 
 测试版：世界书触发机制检查 `trigger_check` + Go RE2 兼容层 + 本地 viewer。

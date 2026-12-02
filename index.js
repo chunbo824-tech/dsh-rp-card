@@ -17,6 +17,7 @@ import { avatarAction, AVATAR_ACTIONS } from './lib/avatar.js';
 import { resolveVisionDelegate } from './lib/vision.js';
 import { triggerCheckAction } from './lib/trigger-check.js';
 import { startViewer } from './lib/viewer-server.js';
+import { startLocalTest } from './lib/local-test.js';
 
 // 视觉检查委托目标：环境变量 > profile 的 subagent 允许列表首个 DeepSeek 项 > 兜底。
 const VISION = resolveVisionDelegate();
@@ -1371,7 +1372,7 @@ export function apply(ctx) {
   bindService(ctx, 'tools', (c, tools) => {
     c.effect(() => tools.register({
       name: 'trigger_check',
-      description: '按需检查世界书触发机制：静态结构 + Go RE2 兼容 + 样例模拟；只出报告/本地 viewer，不改卡。只在用户明确要求触发词检查 / 世界书精写 / 为什么没触发 / 改触发词时调用；不要自动调用，不参与 PASS。',
+      description: '按需检查世界书触发机制：先 `mode=precheck` 只读 key 做结构预检；有样例时再做静态诊断、RE2 兼容与本地模拟。语义死词靠全局模拟或语言模型语义检查，不靠机械规则。只出报告/本地 viewer，不改卡。只在用户明确要求触发词检查 / 世界书精写 / 为什么没触发 / 改触发词时调用；跑本地模拟前必须先问样例来源与轮次；不要自动调用，不参与 PASS。',
       parameters: {
         type: 'object',
         properties: {
@@ -1392,7 +1393,9 @@ export function apply(ctx) {
             },
           },
           windowTurns: { type: 'number', description: 'AI 侧窗口；默认 5' },
-          mode: { type: 'string', enum: ['auto', 'static', 'simulate'], description: '默认 auto；static 只做静态检查' },
+          mode: { type: 'string', enum: ['precheck', 'auto', 'static', 'simulate'], description: '默认 auto；precheck=只读 key 的结构预检；static=静态检查；simulate=跑样例' },
+          rounds: { type: 'number', description: '本次测试轮次；先问用户。AI 自测与用户输入都要给' },
+          sampleSource: { type: 'string', enum: ['user', 'ai'], description: '本地模拟的样例来源：user=用户输入；ai=AI 自测。跑模拟前必须先问用户' },
           serve: { type: 'boolean', description: '本地检查时启动/复用本地 viewer' },
         },
         required: [],
@@ -1435,8 +1438,68 @@ export function apply(ctx) {
     }));
   });
 
-  bindService(ctx, 'systemPrompt', (c, prompts) => {
-    c.effect(() => prompts.section({
+  bindService(ctx, 'tools', (c, tools) => {
+    c.effect(() => tools.register({
+      name: 'local_test',
+      description: '启动本地测试页（同一页面两种后端）：子智能体只读 / 本地 API 可交互。第一次使用先问用户轻量自动测试还是本机模拟；本机模拟再让页面选子智能体或本地 API。API 模式需要卡文件，页面填 DeepSeek key；结束按钮停后台测试服务。只启动页面，不自动跑测试。',
+      parameters: {
+        type: 'object',
+        properties: {
+          out: { type: 'string', description: '作品目录；省略为当前会话工作区' },
+          file: { type: 'string', description: '卡 JSON；API 模式必需，省略时找 card.json' },
+          mode: { type: 'string', enum: ['light', 'local'], description: 'light=轻量自动测试；local=本机模拟。省略则页面首次选择' },
+          backend: { type: 'string', enum: ['subagent', 'api'], description: 'local 下的后端；省略则页面首次选择' },
+          port: { type: 'number', description: '本地端口；默认随机' },
+        },
+        required: [],
+      },
+      output: {
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            action: { type: 'string' },
+            output: { type: 'string' },
+            url: { type: 'string' },
+          },
+          required: ['ok', 'action', 'output'],
+        },
+        render: (_args, value) => [
+          { type: 'text', text: value && typeof value.output === 'string' ? value.output : JSON.stringify(value, null, 2) },
+        ],
+      },
+      execute: async (args) => {
+        try {
+          const sessionCwd = await resolveCwd(pluginCtx);
+          const base = path.resolve(String(sessionCwd || process.cwd()));
+          const out = args && args.out ? path.resolve(base, String(args.out)) : base;
+          const result = await startLocalTest({
+            out,
+            file: args && args.file ? String(args.file) : '',
+            mode: args && args.mode ? String(args.mode) : '',
+            backend: args && args.backend ? String(args.backend) : '',
+            port: Number(args && args.port) || 0,
+          });
+          return {
+            ok: true,
+            action: 'start',
+            url: result.url,
+            output: [
+              `本地测试页：${result.url}`,
+              `live：${result.live}`,
+              `等待脚本：${result.waitScript}`,
+              '子智能体模式只读、没有结束按钮；本地 API 模式才有结束测试（停后台测试服务，不关浏览器标签）。',
+              `API 模式结束后可用 \`node "${result.waitScript}" "${result.url}"\` 阻塞等待结束；等待期间不消耗 DSH token。`,
+            ].join('\n'),
+          };
+        } catch (e) {
+          return { ok: false, action: 'start', url: '', output: `错误：${e && e.message ? e.message : String(e)}` };
+        }
+      },
+    }));
+  });
+
+  bindService(ctx, 'systemPrompt', (c, prompts) => {    c.effect(() => prompts.section({
       name: 'rp-card-workflow',
       order: 900,
       text: [
@@ -1688,9 +1751,24 @@ export function apply(ctx) {
         '## 触发词检查（独立工具，按需）',
         '只有在用户明确要求“触发词检查 / 世界书精写 / 为什么没触发 / 改触发词”时，才调用 `trigger_check`。',
         '不要在四部分交付、PASS、assemble、card_review 中自动调用；它只出报告，不改卡，不参与 PASS。',
-        '- 本地检查：`trigger_check` 写报告到 `card-build/trigger-check/`，并启动/复用本地 viewer；把本地网址告诉玩家，并明确说“这是本地检查，不是平台实测”。',
-        '- 平台实测：玩家在平台实际跑卡。WB214 出现时，必须等玩家明确告知“平台实测有效”后才可 pass；本地 viewer 的结果不能代替平台实测。',
-        '- 如果玩家说平台不触发：按 WB214 的两条路修（改 `_or_` 或删条），再走本地检查/平台实测。',
+        '- 先做结构预检：`trigger_check` 用 `mode=precheck`，只查残缺分隔符、字面 or/and、空布尔词；它查不到 AI 幻觉造成的语义死词，语义死词要靠全局模拟或语言模型做全局语义检查。',
+        '- 准备跑本地模拟时，先问测试方式：AI 自测，还是用户输入；未回答不跑。',
+        '- 两种方式都先问：测几轮？',
+        '- AI 自测：AI 生成 N 轮玩家输入，标 AI 自测，按 N 轮跑；不逐轮问玩家。',
+        '- 用户输入：从第一轮开始，每轮用 `ask_user_question` 给三条可选示例 + 一条自己写；收齐 N 轮后再跑；不要替用户选或写。示例要贴合卡里的角色、地点与当前场景。',
+        '- 用户选“用户输入”后，没有样例时工具会拒绝 simulate，不要替他生成。',
+        '- 平台实测由玩家在平台执行，助手不操作，也不需要问样例来源；本地模拟与平台实测分开记录。',
+        '- WB214 出现时，玩家告知“平台实测有效”后才可 pass；本地 viewer 不能代替。',
+        '- 本地检查需要页面时，启动 viewer 并把本地 URL 告诉玩家；页面标“本地检查（非平台实测）”。',
+        '- 用户说优化触发词：先结构预检，再做语言模型全局语义检查，然后按上面的流程问测试方式与轮次；不要自动改词。',
+        '- 报告必须展示条目/触发词覆盖与未覆盖清单；诊断 0 条不等于全覆盖；未覆盖不得说“已验证”。',
+        '',
+        '## 本地测试页（local_test）',
+        '第一次使用精写世界书/触发词检查时，先问用户：轻量自动测试，还是本机模拟。轻量直接走 `trigger_check`；本机模拟用 `local_test` 启动页面，页面再让用户选子智能体或本地 API。',
+        '- 子智能体：页面只读，没有结束按钮；由 agent/subagent 驱动，页面读 `live.json`。',
+        '- 本地 API：页面填 DeepSeek key（服务端保存）；聊天与结束按钮归页面。结束按钮停后台测试服务，不关浏览器标签。',
+        '- API 模式结束前，可用 `local_test` 返回的等待脚本阻塞等待结束（`node "<等待脚本>" "<url>"`）；等待期间不消耗 DSH token。结束后读 transcript 评估，不要写固定间隔轮询脚本。',
+        '- 平台实测由玩家做，助手不操作、不问样例来源；本地测试页不是平台实测。',
         '',
         '## 文件编辑与编码',
         '- 禁止用 PowerShell `Get-Content -Raw` + `Set-Content -Encoding UTF8` 改写含中文的 UTF-8 文件：Windows PowerShell 会按 ANSI 解码 UTF-8，造成不可逆乱码。',

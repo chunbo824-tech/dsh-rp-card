@@ -52,3 +52,11 @@ test('matchWorldbook 走 RE2：前瞻不命中，合法正则命中', () => {
   assert.equal(matchWorldbook({ ...base, key: '_or_A' }, 'A', ''), true);
   assert.equal(matchWorldbook({ ...base, key: '_and_A@wb@B' }, 'A', ''), false);
 });
+
+test('WB218：残缺分隔符与字面 or 会报错', () => {
+  const broken = lintWorldbook([{ ...base, key: '_or_A@wb_B' }]);
+  assert.ok(broken.some((x) => x.id === 'WB218' && x.severity === 'error'));
+
+  const literalOr = lintWorldbook([{ ...base, key: 'A or B' }]);
+  assert.ok(literalOr.some((x) => x.id === 'WB218' && x.severity === 'error'));
+});
