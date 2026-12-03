@@ -105,7 +105,7 @@ const run = (args) => libraryAction({ out: dir, ...args });
   assert.equal(j.scheme, 'B');
   assert.equal(j.entries.length, 1);
   const e = j.entries[0];
-  assert.deepEqual(e.key, ['阿雨', '小雨']);
+  assert.equal(e.key, '_or_阿雨@wb@小雨');
   assert.equal(e.key_region, 6);
   assert.equal(e.value_region, 1);
   assert.equal(e.probability, 100);
@@ -150,6 +150,8 @@ const run = (args) => libraryAction({ out: dir, ...args });
   assert.match(out, /阶段：P5/);
   assert.match(out, /材料：1 份/);
   assert.match(out, /条目：1 条/);
+  assert.match(out, /覆盖：素材单元 2/);
+  assert.match(out, /进 wb 1/);
   assert.match(out, /下一步：/);
 }
 

@@ -46,6 +46,8 @@ test('trigger_check：静态 + 样例模拟 + 报告 + viewer 数据', () => {
     assert.match(report, /本地检查/);
     assert.match(report, /需平台实测/);
     assert.match(report, /覆盖/);
+    assert.match(report, /命中体量/);
+    assert.match(report, /平均命中/);
     assert.match(report, /wb\[1\]/);
     assert.match(report, /样例来源：用户输入/);
 

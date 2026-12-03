@@ -150,7 +150,7 @@ test('每轮体量按当前轮注入 + 历史消息 + 常驻 + 变量提示词�
   assert.equal(summarized.token.perTurnChars, 400);
 });
 
-test('常驻世界书按方向与每轮出现的词判定，超预算报 RV104', () => {
+test('常驻世界书按方向与每轮出现的词判定；900 字自动进 complex，不误报 RV104', () => {
   const wb = [];
   for (let i = 0; i < 9; i += 1) {
     wb.push({ group: 'g', match_type: 2, key: '_or_玩家', key_region: 6, value: 'x'.repeat(100), enable: true });
@@ -162,22 +162,45 @@ test('常驻世界书按方向与每轮出现的词判定，超预算报 RV104',
   const m = estimateMetrics(c, { memoryRounds: 5 });
   assert.equal(m.worldbook.residentCount, 9);
   assert.equal(m.worldbook.residentChars, 900);
+  assert.equal(m.worldbook.budgetProfile, 'complex', '900 字应自动进 complex，而不是 simple');
+  assert.equal(m.worldbook.residentBudget, 1600);
   const a = auditReview(c, { memoryRounds: 5 });
-  assert.ok(codes(a).includes('RV104'));
+  assert.ok(!codes(a).includes('RV104'), '900 字未超过 complex 1600，不应报 RV104');
   assert.ok(codes(a).includes('RV202'));
 
   const userSide = card({ wb: [{ match_type: 2, key: '_or_甲', key_region: 2, value: 'v', enable: true }] });
   assert.equal(estimateMetrics(userSide, { memoryRounds: 5 }).worldbook.residentCount, 0);
 });
 
-test('大世界卡（≥80 条）使用 6000–8000 常驻预算', () => {
-  const wb = Array.from({ length: 80 }, (_, i) => ({
-    group: `g${i}`, match_type: 2, key: `_or_词${i}`, key_region: 2, value: '正文', enable: true,
+test('常驻超过 8000 才报 RV104', () => {
+  const wb = Array.from({ length: 81 }, (_, i) => ({
+    group: `g${i}`, match_type: 2, key: '_or_玩家', key_region: 6, value: 'x'.repeat(100), enable: true,
   }));
-  const m = estimateMetrics(card({ wb }), { memoryRounds: 5 });
+  const c = card({ post_text: '【时间地点】\n时间：X\n地点：X\n\n玩家在此。', wb });
+  const m = estimateMetrics(c, { memoryRounds: 5 });
+  assert.equal(m.worldbook.residentChars, 8100);
   assert.equal(m.worldbook.budgetProfile, 'large');
   assert.equal(m.worldbook.residentBudget, 8000);
-  assert.equal(m.worldbook.entryBudget, 1200);
+  assert.ok(codes(auditReview(c, { memoryRounds: 5 })).includes('RV104'));
+});
+
+test('80 条世界书但常驻少 → simple；常驻 >1600 → large', () => {
+  const passive = Array.from({ length: 80 }, (_, i) => ({
+    group: `g${i}`, match_type: 2, key: `_or_词${i}`, key_region: 2, value: '正文', enable: true,
+  }));
+  const passiveM = estimateMetrics(card({ wb: passive }), { memoryRounds: 5 });
+  assert.equal(passiveM.worldbook.residentChars, 0, '用户侧触发不应算常驻');
+  assert.equal(passiveM.worldbook.budgetProfile, 'simple', '80 条但常驻少，仍应 simple');
+  assert.equal(passiveM.worldbook.residentBudget, 800);
+
+  const resident = Array.from({ length: 17 }, (_, i) => ({
+    group: `g${i}`, match_type: 2, key: '_or_玩家', key_region: 6, value: 'x'.repeat(100), enable: true,
+  }));
+  const residentM = estimateMetrics(card({ post_text: '【时间地点】\n时间：X\n地点：X\n\n玩家在此。', wb: resident }), { memoryRounds: 5 });
+  assert.equal(residentM.worldbook.residentChars, 1700);
+  assert.equal(residentM.worldbook.budgetProfile, 'large', '常驻 >1600 才进 large');
+  assert.equal(residentM.worldbook.residentBudget, 8000);
+  assert.equal(residentM.worldbook.entryBudget, 1200);
 });
 
 test('RV210：高置信嵌套量词照报，换行+空白的常见安全写法不误报', () => {

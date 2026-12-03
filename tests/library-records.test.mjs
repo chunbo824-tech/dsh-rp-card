@@ -16,12 +16,13 @@ const quote = '她推门进来，雨水顺着伞骨往下滴。';
 
 // 1. 序列化与解析往返
 {
-  const rec = { id: 'char-a', kind: 'character', name: '阿雨', aliases: ['雨'], realm: 'canon', status: 'confirmed', known_from: 0, body: '## 基本信息\n她是一名店主。', evidence: [{ source_id: 'novel-a', unit_id: unit0, quote }] };
+  const rec = { id: 'char-a', kind: 'character', name: '阿雨', aliases: ['雨'], triggers: ['阿雨', '小雨'], realm: 'canon', status: 'confirmed', known_from: 0, body: '## 基本信息\n她是一名店主。', evidence: [{ source_id: 'novel-a', unit_id: unit0, quote }] };
   const md = serializeRecord(rec);
   const back = parseRecord(md);
   assert.equal(back.id, 'char-a');
   assert.equal(back.name, '阿雨');
   assert.deepEqual(back.aliases, ['雨']);
+  assert.deepEqual(back.triggers, ['阿雨', '小雨']);
   assert.match(back.body, /店主/);
   assert.equal(back.known_from, 0);
 }
@@ -64,6 +65,7 @@ const quote = '她推门进来，雨水顺着伞骨往下滴。';
 {
   assert.throws(() => writeRecord(dir, { id: 'Bad Id', kind: 'character' }), /小写字母/);
   assert.throws(() => writeRecord(dir, { id: 'x1', kind: 'unknown-kind' }), /未知条目类型/);
+  assert.throws(() => writeRecord(dir, { id: 'x2', kind: 'character', triggers: '阿雨' }), /triggers/);
 }
 
 // 7. 列表与索引

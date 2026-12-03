@@ -12,7 +12,7 @@ import { runAssetAction } from './lib/asset-actions.js';
 import { keyStatus } from './lib/image-setup.js';
 import { loadManifest } from './lib/assets.js';
 import { evaluateAction } from './lib/evaluate.js';
-import { reviewAction, REVIEW_ACTIONS } from './lib/review.js';
+import { reviewAction, REVIEW_ACTIONS, normalizeReviewCard, auditReview } from './lib/review.js';
 import { avatarAction, AVATAR_ACTIONS } from './lib/avatar.js';
 import { resolveVisionDelegate } from './lib/vision.js';
 import { triggerCheckAction } from './lib/trigger-check.js';
@@ -240,6 +240,81 @@ function ownCheck(part, s) {
     }
   }
   return d;
+}
+
+/** build 交付时复用的 review 只读子集：重复、跨层重复、前端重复。只提示，不阻断。 */
+const BUILD_AUDIT_CODES = new Set(['RV106', 'RV230', 'RV233', 'RV236', 'RV237']);
+
+function buildAuditDiagnostics(stage) {
+  if (!Array.isArray(stage.wb) || stage.wb.length < 24) return [];
+  try {
+    const { card } = normalizeReviewCard(stage);
+    const audit = auditReview(card, { memory: { rounds: 1 } });
+    return (audit.issues || [])
+      .filter((i) => BUILD_AUDIT_CODES.has(i.code))
+      .map((i) => ({ ...i, id: i.code, severity: i.severity === 'error' ? 'warning' : i.severity, buildOnly: true }));
+  } catch {
+    return [];
+  }
+}
+
+function wbIdentity(entry) {
+  const e = entry || {};
+  const key = Array.isArray(e.key)
+    ? (e.key.length ? `_or_${e.key.join('@wb@')}` : '')
+    : String(e.key || '');
+  return `${String(e.group || '')}|${String(e.match_type ?? '')}|${key}`;
+}
+
+function entryLabel(entry) {
+  const e = entry || {};
+  const key = Array.isArray(e.key) ? e.key.join('、') : String(e.key || '');
+  const label = String(e.group || '') || key.slice(0, 30);
+  return label ? `${label}（${key.slice(0, 30)}）` : key.slice(0, 40);
+}
+
+function diffWorldbook(previous, next) {
+  const prevList = Array.isArray(previous) ? previous : [];
+  const nextList = Array.isArray(next) ? next : [];
+  const prevMap = new Map(prevList.map((e) => [wbIdentity(e), e]));
+  const nextMap = new Map(nextList.map((e) => [wbIdentity(e), e]));
+  const added = nextList.filter((e) => !prevMap.has(wbIdentity(e)));
+  const deleted = prevList.filter((e) => !nextMap.has(wbIdentity(e)));
+  const modified = nextList.filter((e) => {
+    const before = prevMap.get(wbIdentity(e));
+    return before && String(before.value || '') !== String(e.value || '');
+  });
+  return { added, modified, deleted };
+}
+
+/** 交付前把上一版阶段 JSON 快照到 .card-build/history/<part>/，保留最近 5 版。 */
+function snapshotStage(out, part, text) {
+  const dir = path.join(out, '.card-build', 'history', part);
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  let file = path.join(dir, `${stamp}.json`);
+  let n = 1;
+  while (fs.existsSync(file)) file = path.join(dir, `${stamp}-${n++}.json`);
+  fs.writeFileSync(file, text, 'utf8');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+  while (files.length > 5) fs.unlinkSync(path.join(dir, files.shift()));
+  return file;
+}
+
+/** 资料库侧车核对：只按条数提示，不假装能逐条映射。 */
+function libraryProvenance(out, stage) {
+  const libDir = path.join(out, '.card-build', 'library');
+  if (!fs.existsSync(libDir)) return null;
+  const total = Array.isArray(stage.wb) ? stage.wb.length : 0;
+  const file = path.join(libDir, 'wb-entries.json');
+  if (!fs.existsSync(file)) return { total, sidecar: 0, missing: total, noFile: true };
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const meta = Array.isArray(j.meta) ? j.meta : [];
+    return { total, sidecar: meta.length, missing: Math.max(0, total - meta.length), noFile: false };
+  } catch {
+    return { total, sidecar: 0, missing: total, noFile: true };
+  }
 }
 
 function renderWorldbookSection(s) {
@@ -542,8 +617,17 @@ function deliver(args) {
   try { parsed = JSON.parse(raw); } catch (e) { throw new Error(`阶段 JSON 解析失败：${e.message}`); }
 
   const stage = normalizeStage(part, parsed);
+  const stagePath = path.join(out, STAGE_FILE[part]);
+  const previousText = fs.existsSync(stagePath) ? fs.readFileSync(stagePath, 'utf8') : '';
+  let previousStage = null;
+  try { previousStage = previousText ? JSON.parse(previousText) : null; } catch { previousStage = null; }
+  const wbDiff = part === 'writing' && previousStage ? diffWorldbook(previousStage.wb, stage.wb) : null;
   const wbPlan = part === 'writing' ? loadWbPlan(out) : null;
   const diagnostics = [...lintStageJson(part, stage, { plan: wbPlan }), ...ownCheck(part, stage)];
+  if (part === 'writing') {
+    const buildDiag = buildAuditDiagnostics(stage);
+    diagnostics.push(...buildDiag);
+  }
   // 第三部分：拿第一部分的输出模板对照正则，检查路线冲突与空转
   if (part === 'chat') {
     try {
@@ -588,7 +672,28 @@ function deliver(args) {
     }
   }
 
-  fs.writeFileSync(path.join(out, STAGE_FILE[part]), JSON.stringify(stage, null, 2), 'utf8');
+  // 删除世界书条目必须显式确认：先拦下，不覆盖已交付产物。
+  const confirmDelete = args.confirm_delete === true || args['confirm-delete'] === true;
+  if (wbDiff && wbDiff.deleted.length && !confirmDelete) {
+    const names = wbDiff.deleted.slice(0, 10).map(entryLabel).join('；');
+    return {
+      ok: false,
+      part,
+      files: [],
+      diagnostics: [
+        ...diagnostics,
+        {
+          id: 'STAGE006',
+          severity: 'error',
+          message: `将删除 ${wbDiff.deleted.length} 条世界书：${names}${wbDiff.deleted.length > 10 ? ' 等' : ''}。删除不可逆，需显式确认。`,
+        },
+      ],
+      message: `检测到将删除 ${wbDiff.deleted.length} 条世界书，已拦下，未覆盖已交付产物。原因：删除条目不可逆，必须显式确认。两条路：① 确认删除后重新 deliver，并带 \`confirm_delete=true\`（命令行 \`--confirm-delete\`）；② 保留这些条目，重新整理后再交付。`,
+    };
+  }
+
+  const snapshot = previousText ? snapshotStage(out, part, previousText) : null;
+  fs.writeFileSync(stagePath, JSON.stringify(stage, null, 2), 'utf8');
   fs.writeFileSync(path.join(out, SOURCE_FILE[part]), renderSource(part, stage), 'utf8');
   const files = [SOURCE_FILE[part], STAGE_FILE[part]];
 
@@ -606,6 +711,33 @@ function deliver(args) {
   try { merged = mergeParts(out, { by: 'deliver' }); } catch (e) { merged = { error: e.message }; }
 
   const lines = [`${PART_NAMES[part]}已交付。`];
+  if (part === 'writing') {
+    if (!previousStage) {
+      lines.push('世界书变化：首次交付（无上一版可比）。');
+    } else if (wbDiff) {
+      const bits = [`新增 ${wbDiff.added.length} 条`, `修改 ${wbDiff.modified.length} 条`, `删除 ${wbDiff.deleted.length} 条`];
+      lines.push(`世界书变化：${bits.join(' / ')}。`);
+      if (wbDiff.added.length) lines.push(`新增：${wbDiff.added.slice(0, 10).map(entryLabel).join('；')}${wbDiff.added.length > 10 ? ' 等' : ''}`);
+      if (wbDiff.modified.length) lines.push(`修改：${wbDiff.modified.slice(0, 10).map(entryLabel).join('；')}${wbDiff.modified.length > 10 ? ' 等' : ''}`);
+    }
+  }
+  if (snapshot) lines.push(`上一版已快照：${path.relative(out, snapshot)}（保留最近 5 版）`);
+  if (part === 'writing') {
+    const prov = libraryProvenance(out, stage);
+    if (prov) {
+      if (prov.noFile) {
+        lines.push(`资料库来源：资料库目录存在，但没有 wb-entries.json；无法核对 ${prov.total} 条世界书的来源。`);
+      } else {
+        lines.push(`资料库来源：世界书 ${prov.total} 条 / 侧车 ${prov.sidecar} 条；${prov.missing} 条没有资料库侧车来源（手写或改写条目），建议保留 record 以便回查。`);
+      }
+    }
+    const buildWarnings = diagnostics.filter((d) => d.buildOnly);
+    if (buildWarnings.length) {
+      lines.push(`内容审计（只读，不阻断）：${buildWarnings.length} 条提示（重复/跨层重复/前端重复），详见 diagnostics。`);
+    }
+  }
+  lines.push('本次只做结构与规则检查；未覆盖内容完整度、事实准确性、平台实际触发。');
+  lines.push('交付说明请写清：未做 / 跳过 / 待确认；没有就写“无”。');
   if (part === 'writing' && state.adultContent && state.formatChoice === 'pending') {
     lines.push('在平台验证第一部分前，请先选择是否采用专用输出格式方案：');
     lines.push('是否将美化代码内置到第一部分的提示词内，通过规定ai输出格式，用美化代码包裹不同部分的输出内容。而非正则捕捉关键词进行替换？');
@@ -1036,7 +1168,7 @@ export function apply(ctx) {
     c.effect(() => commands.register({
       name: 'card-build',
       description: '创建、恢复、验证并组装四阶段 RP 卡（语义名 card.build）',
-      input: { hint: 'start [--design clear|brainstorm]|propose|approve-design|status|template|deliver|export|merge|pass|fail|pause|resume|assemble [--out <dir>]' },
+      input: { hint: 'start [--design clear|brainstorm]|propose|approve-design|status|template|deliver [--confirm-delete]|export|merge|pass|fail|pause|resume|assemble [--out <dir>]' },
       handler: ({ rawInput }) => {
         try {
           const args = parseArgs(rawInput);
@@ -1067,6 +1199,7 @@ export function apply(ctx) {
           part: { type: 'string', enum: PARTS, description: '部分标识' },
           file: { type: 'string', description: '阶段 JSON 文件路径（deliver 推荐）' },
           content: { type: 'string', description: '阶段 JSON 文本（deliver 备选）' },
+          confirm_delete: { type: 'boolean', description: 'deliver 时确认删除上一版世界书条目；未带此参数会拦下删除' },
           format: { type: 'string', enum: Object.keys(PLATFORM_FORMATS), description: '导出格式；assemble 时使用，默认 v2' },
           feedback: { type: 'string', description: 'FAIL 时记录的平台反馈' },
         },
@@ -1207,7 +1340,7 @@ export function apply(ctx) {
   bindService(ctx, 'tools', (c, tools) => {
     c.effect(() => tools.register({
       name: 'card_library',
-      description: '同人/改编/参考材料的资料库流程：把用户给的小说、剧本、设定集、游戏文本整理成可回查的资料库，再取舍成世界书条目。动作：status（当前阶段）→ ingest（导入材料并切分）→ commit（写入带原文证据的条目）→ allocate（算两套取舍方案）→ propose（生成方案文档给用户选）→ approve（记录用户选定）→ write（生成世界书条目并校验）→ visual（视觉参考交付）→ pause / resume / next-batch / usage。工具不调模型：切分、校验、存储由它做，抽取由你完成。',
+      description: '同人/改编/参考材料的资料库流程：把用户给的小说、剧本、设定集、游戏文本整理成可回查的资料库，再取舍成世界书条目。动作：status（当前阶段）→ ingest（导入材料并切分）→ commit（写入带原文证据的条目；每条记录必须给 triggers，规则/事件等抽象条目不能用条目名当 key）→ allocate（算两套取舍方案）→ propose（生成方案文档给用户选）→ approve（记录用户选定）→ write（生成世界书条目并校验）→ visual（视觉参考交付）→ pause / resume / next-batch / usage。工具不调模型：切分、校验、存储由它做，抽取由你完成。',
       parameters: {
         type: 'object',
         properties: {
@@ -1230,7 +1363,7 @@ export function apply(ctx) {
           visual: { type: 'array', description: 'visual 时：视觉参考数组', items: { type: 'object' } },
           scheme: { type: 'string', enum: ['A', 'B'], description: '取舍方案：A 沉浸优先 / B 轻量优先' },
           startPhase: { type: 'number', description: '开局阶段，默认 0' },
-          complexity: { type: 'string', enum: ['simple', 'complex'], description: '强制预算档；省略则按条目数自动判定' },
+          complexity: { type: 'string', enum: ['simple', 'complex', 'large'], description: '强制预算档；省略则按核心常驻字数自动判定（≤800 simple、≤1600 complex、>1600 large）' },
           attempt_id: { type: 'string', description: 'usage 时：本次尝试的唯一 ID' },
           batch_id: { type: 'string', description: 'usage 时：批次 ID' },
           usage_kind: { type: 'string', enum: ['measured', 'estimated', 'unavailable'], description: 'usage 时：用量可信度' },
@@ -1561,6 +1694,7 @@ export function apply(ctx) {
         '  · 判断依据是「有没有玩家意图」，不是「有没有说话」：用户说了想看什么、想演谁，就算补充要求。',
         '- 用户说要同人但没给材料：问一句要不要上传；上传则继续；不传则取消该流程，按原创卡做，不再追问，也不留任何资料库文件。',
         '- 对话附件先落盘到工作区的 .card-build/library/sources/ 再读取。',
+        '- 记录必须给 `triggers`（玩家或 AI 真会说出来的词）：人物/地点/势力可以用姓名+别名；规则/事件/物品/关系/问题等抽象条目必须写 `triggers` 或 `aliases`，不能用条目名当 key；`write` 会跳过没有口头触发词的抽象条目，并在 `skipped` 里写原因。',
         '- 用户想做同人但没材料时，给三条路：① 自己上传（推荐，免费、来源清楚）；② 我帮你找（调用搜索与网页抓取，按次计费）；③ 直接做原创卡。不要只问「传不传」。',
         '- 费用口径（必须准确）：搜索与抓取都按成功请求次数计费，每 1000 次 5 元，即每次约 0.005 元；只有返回 200 且拿到内容才计费，失败、无结果、超时都不计费；count 不影响单价。你只能统计调用次数做估算，读不到用户账单，所以必须说「估算」，并补一句「实际以账单为准」。',
         '- 抓取前先报价（先报后做）：说明预计搜索与抓取次数、估算金额，得到同意再执行；超过同意规模就停，先报已花费再问是否继续。',
@@ -1683,7 +1817,7 @@ export function apply(ctx) {
         '首轮的地点取出生点（档案或开场确定的初始位置），时间不预先指定、由运行时 AI 首轮生成后保持连续；第一部分只写规则，不给具体时间。',
         '世界书触发词必须与档案页实际采集的字段取值逐字一致（种族、职业、出身等不出现两种叫法），否则玩家选项永远触发不到对应条目。',
         '世界书触发自包含于第一部分：能否触发只由本部分规定的输出格式与内容决定；第三部分只做玩家视角渲染，不进入 AI 上下文，不参与触发。',
-        '世界书按「知识 / 规则 → 常驻 · 条件触发」分层：每轮都要的通用规则写进 `ppt`，不放进世界书；触发源分三类——内容锚（专名/行为词，按需）、格式字段锚（每轮输出的字段值/枚举，挂上即常驻）、格式标记锚（专用标记如 IDLE/CONTINUE/END，按状态加载）；常驻必须能指明锚词来源；路由只写「何时取哪条 + 兜底」；结算层挂 `END`。常驻合计 ≤800 字/轮，单条 ≤600 字。',
+        '世界书按「知识 / 规则 → 常驻 · 条件触发」分层：每轮都要的通用规则写进 `ppt`，不放进世界书；触发源分三类——内容锚（专名/行为词，按需）、格式字段锚（每轮输出的字段值/枚举，挂上即常驻）、格式标记锚（专用标记如 IDLE/CONTINUE/END，按状态加载）；常驻必须能指明锚词来源；路由只写「何时取哪条 + 兜底」；结算层挂 `END`。常驻预算按实际常驻量自动选档：simple 800/600、complex 1600/900、large 6000–8000/1200；默认目标 simple，超过 800 进 complex，超过 1600 才进 large；显式写 `complexity: "large"` 必须同时写 `budgetNote`；单条超上限提示拆分，不自动改触发。',
         '格式标记有成本：标记与判定规则都占 token，只有「需条件化的内容常驻超 1500 字 + 内容锚表达不了 + 标记能每轮确定输出」三条同时满足才用；否则直接常驻更便宜。详细规范见 `' + DOC.writing + '` 模块四。',
         '世界书标签旁车：`.card-build/wb-plan.json`（可用 `template --part writing` 生成骨架）。每条标 职责（知识/规则/路由/控制词）、激活（内容锚/格式字段锚/格式标记锚）、载体（wb/ppt/ptx/post）；常驻条目必填 `anchorSource`（如 `post:【命运】模式`）。没有该文件时校验跳过，旧卡不受影响。',
         '状态机是可选方案（输出标记 → 条件加载规则），不启用时 `ppt` 不得承诺阶段/时限/进度。',

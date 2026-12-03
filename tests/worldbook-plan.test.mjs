@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lintStageJson, loadWbPlan, lintWorldbookPlan, WB_BUDGET_TOTAL, WB_BUDGET_PROFILES, detectComplexity } from '../lib/core.js';
+import { lintStageJson, loadWbPlan, lintWorldbookPlan, WB_BUDGET_TOTAL, WB_BUDGET_PROFILES, detectComplexity, selectBudgetProfile } from '../lib/core.js';
 
 const post = [
   '【时间地点】', '时间：X', '地点：X', '',
@@ -59,12 +59,12 @@ assert.ok(!ids(lintStageJson('writing', stage())).some((id) => id.startsWith('WB
 const noLabel = withPlan(stage(), { version: 1, entries: [] });
 assert.ok(ids(noLabel).includes('WB101'));
 
-// 3. WB102 预算超限（简单卡：单条 600 / 合计 800）
-const huge = stage();
+// 3. WB102 预算超限（显式 simple：单条 600 / 合计 800）
+const huge = stage({ complexity: 'simple' });
 huge.wb[2].value = '结'.repeat(WB_BUDGET_TOTAL + 1);
 assert.ok(ids(withPlan(huge, plan)).includes('WB102'));
 
-// 3b. 复杂卡放宽到单条 900 / 合计 1600
+// 3b. 显式 complex 放宽到单条 900 / 合计 1600
 {
   const makeWb = (residentLen) => Array.from({ length: 24 }, (_, i) => entry(
     '_or_测试',
@@ -78,26 +78,34 @@ assert.ok(ids(withPlan(huge, plan)).includes('WB102'));
   });
   const wb800 = makeWb(800);
   const plan800 = makePlan(wb800);
-  assert.ok(!ids(lintStageJson('writing', stage({ wb: wb800 }), { plan: plan800 })).includes('WB102'),
-    '复杂卡 800 字单条不应报 WB102');
+  assert.ok(!ids(lintStageJson('writing', stage({ wb: wb800, complexity: 'complex' }), { plan: plan800 })).includes('WB102'),
+    '显式 complex 800 字单条不应报 WB102');
 
   const wb901 = makeWb(901);
-  assert.ok(ids(lintStageJson('writing', stage({ wb: wb901 }), { plan: makePlan(wb901) })).includes('WB102'),
-    '复杂卡 901 字单条应报 WB102');
+  assert.ok(ids(lintStageJson('writing', stage({ wb: wb901, complexity: 'complex' }), { plan: makePlan(wb901) })).includes('WB102'),
+    '显式 complex 901 字单条应报 WB102');
 
   const forced = stage({ wb: wb800, complexity: 'simple' });
   assert.ok(ids(lintStageJson('writing', forced, { plan: plan800 })).includes('WB102'),
     '显式 simple 时 800 字应超限');
 }
 
-// 3c. 大世界卡：≥80 条或显式 large，预算 6000–8000 / 单条 1200
+// 3c. 档位按实际常驻量选，不按世界书条数；large 需 budgetNote
 {
   const many = Array.from({ length: 80 }, (_, i) => entry(`_or_词${i}`, '测试正文'));
-  assert.equal(detectComplexity({ wb: many }), 'large', '80 条世界书应判为大世界卡');
-  assert.equal(detectComplexity({ wb: many.slice(0, 79) }), 'complex', '79 条仍按复杂卡');
+  assert.equal(detectComplexity({ wb: many }), 'simple', '没有显式档位时不看条数');
   assert.equal(detectComplexity({ wb: [], complexity: 'large' }), 'large', '显式 large 生效');
+  assert.equal(selectBudgetProfile({ residentChars: 800 }), 'simple');
+  assert.equal(selectBudgetProfile({ residentChars: 801 }), 'complex');
+  assert.equal(selectBudgetProfile({ residentChars: 1601 }), 'large');
   assert.equal(WB_BUDGET_PROFILES.large.total, 8000);
   assert.equal(WB_BUDGET_PROFILES.large.entry, 1200);
+
+  const largeNoNote = stage({ complexity: 'large' });
+  assert.ok(ids(withPlan(largeNoNote, plan)).includes('WB102'), '显式 large 缺 budgetNote 应提示');
+  assert.ok(withPlan(largeNoNote, plan).some((x) => x.id === 'WB102' && /budgetNote/.test(x.message)));
+  const largeWithNote = stage({ complexity: 'large', budgetNote: '核心规则每轮都要用' });
+  assert.ok(!withPlan(largeWithNote, plan).some((x) => /budgetNote/.test(x.message)), '写了 budgetNote 后不再提示');
 }
 
 // 4. WB103 缺锚词证明 / 证明找不到

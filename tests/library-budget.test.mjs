@@ -3,12 +3,17 @@ import { allocate, detectComplexity, recordChars, phaseAllowed, downgradePlan, P
 
 const rec = (id, kind, chars, extra = {}) => ({ id, kind, name: id, body: 'x'.repeat(chars), status: 'confirmed', known_from: null, ...extra });
 
-// 1. 复杂度判定：条目数
+// 1. 复杂度判定：按核心常驻候选字数，不按条目数
 {
-  assert.equal(detectComplexity(Array.from({ length: 10 }, (_, i) => rec('r' + i, 'place', 100))).id, 'simple');
-  assert.equal(detectComplexity(Array.from({ length: 24 }, (_, i) => rec('r' + i, 'place', 100))).id, 'complex');
+  const places = (n) => Array.from({ length: n }, (_, i) => rec('r' + i, 'place', 100));
+  assert.equal(detectComplexity(places(6)).id, 'simple', '6 条人物/地点约 640 字，应 simple');
+  assert.equal(detectComplexity(places(10)).id, 'complex', '10 条约 1070 字，应 complex');
+  assert.equal(detectComplexity(places(24)).id, 'large', '24 条约 2560 字，应 large');
   assert.equal(detectComplexity([], { complexity: true }).id, 'complex');
-  assert.equal(detectComplexity(Array.from({ length: 30 }, (_, i) => rec('r' + i, 'place', 100)), { complexity: false }).id, 'simple');
+  assert.equal(detectComplexity(places(30), { complexity: false }).id, 'simple');
+  assert.equal(detectComplexity(places(10), { complexity: 'large' }).id, 'large');
+  assert.equal(detectComplexity([rec('e1', 'event', 3000)]).id, 'simple', '事件默认条件触发，不抬高预算档');
+  assert.equal(detectComplexity([rec('c1', 'character', 100)]).id, 'simple');
 }
 
 // 2. 字符估算含名称前缀

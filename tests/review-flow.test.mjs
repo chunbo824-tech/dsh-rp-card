@@ -291,7 +291,7 @@ test('RV105 会检查全部常驻条目，不只最长的 5 条', () => {
   const dir = workspace();
   const wb = [];
   for (let i = 0; i < 8; i += 1) {
-    wb.push({ group: `g${i}`, match_type: 2, key: '_or_玩家', key_region: 6, value: 'x'.repeat(700), enable: true });
+    wb.push({ group: `g${i}`, match_type: 2, key: '_or_玩家', key_region: 6, value: 'x'.repeat(1300), enable: true });
   }
   const file = writeCard(dir, rawCard({ post_text: '【时间地点】\n时间：X\n地点：X\n\n玩家在此。', lore_bk: wb }));
   reviewAction({ action: 'ingest', file }, dir);

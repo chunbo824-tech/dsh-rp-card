@@ -1,5 +1,29 @@
 # 更新记录
 
+## 1.7.15-beta.4
+
+测试版：资料库 key 生成修复 + 交付差异/快照 + 预算按实际常驻量选档。
+
+- 资料库 key：
+  - record 新增 `triggers`；人物/地点/势力可用姓名+别名，规则/事件/物品/关系/问题没有口头触发词时跳过并写原因，不再拿条目名当 key。
+  - `toPlatformEntry()` 的 `key` 改为字符串（`_or_...@wb@...`），不再输出数组，避免调用方手拼 `@wb` 时写出 `@wb_`。
+  - `wb-entries.json` 的 `meta` 增加 `keyString` / `keySource` / `status` / `realm` / `evidence_ids`。
+- 交付：
+  - `deliver` 输出世界书“新增/修改/删除”清单；上一版快照到 `.card-build/history/<part>/`，保留 5 版。
+  - 删除非空必须带 `confirm_delete=true`（命令行 `--confirm-delete`），否则拦下且不覆盖。
+  - 写作部分 ≥24 条世界书时复用 RV106/RV230/RV233/RV236/RV237 只读检查，只提示不阻断。
+  - 成功文案补“结构/规则检查未覆盖内容完整度、事实准确性、平台触发”和“未做/跳过/待确认”提醒。
+- 资料库：`status` 增加“素材单元 / 已抽条目 / 进 wb / 未使用单元”。
+- 预算：
+  - 档位改按实际常驻量选，不看世界书条数：≤800 simple、≤1600 complex、>1600 才 large。
+  - large 保留 6000–8000 硬上限；显式 `complexity: "large"` 必须写 `budgetNote`，缺失只 warning。
+  - 资料库单条超过档位 entry 时提示“拆分或显式升档”，不再静默转条件触发。
+  - 系统提示词、`docs/1`、`docs/5`、`README`、上传卡评估与 `DEVELOPMENT-SPEC` 同步。
+- `trigger_check` 报告增加“平均命中体量 / 最重一轮”。
+- 测试总数 175。
+- 风险：预算 auto 依赖能否识别“常驻”；`card_build` 无 `wb-plan` 时不自动判定，仍按显式档位或 simple。平台触发与深度语义仍需实测。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.7.15-beta.3`。
+
 ## 1.7.15-beta.3
 
 Trusted Publishing（OIDC）验证版；功能与 1.7.15-beta.2 相同。
