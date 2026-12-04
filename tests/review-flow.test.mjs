@@ -71,7 +71,7 @@ test('完整流程：ingest → audit → plan → apply → export，平台设�
   assert.ok(fs.existsSync(path.join(dir, '.card-build/review/plan.md')));
 
   const apply = reviewAction({
-    action: 'apply',
+    action: 'apply', confirm_player_edit: true,
     text: JSON.stringify({ ptx: '【当前状态】\n地点：X\n玩家：X' }),
   }, dir);
   assert.equal(apply.phase, 'applied');
@@ -111,7 +111,7 @@ test('闸门：plan 需要 audit，apply 需要 plan，export 需要 apply', () 
   const file = writeCard(dir, rawCard());
   reviewAction({ action: 'ingest', file }, dir);
   assert.throws(() => reviewAction({ action: 'plan' }, dir), /plan 必须先 audit/);
-  assert.throws(() => reviewAction({ action: 'apply', text: JSON.stringify({ ptx: 'x' }) }, dir), /当前不能写入改写版/);
+  assert.throws(() => reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ ptx: 'x' }) }, dir), /当前不能写入改写版/);
   assert.throws(() => reviewAction({ action: 'export' }, dir), /当前不能导出/);
 });
 
@@ -125,9 +125,9 @@ test('改写引入新的必修问题会被拒收；force 才放行并留记录',
   const badPatch = JSON.stringify({
     lore_bk: [{ group: 'g', match_type: 2, key: '甲', key_region: 6, value: '新正文', enable: true }],
   });
-  assert.throws(() => reviewAction({ action: 'apply', text: badPatch }, dir), /新的必修问题/);
+  assert.throws(() => reviewAction({ action: 'apply', confirm_player_edit: true, text: badPatch }, dir), /新的必修问题/);
 
-  const forced = reviewAction({ action: 'apply', text: badPatch, force: true }, dir);
+  const forced = reviewAction({ action: 'apply', confirm_player_edit: true, text: badPatch, force: true }, dir);
   assert.equal(forced.phase, 'applied');
   assert.equal(forced.forced, true);
   assert.ok(forced.newErrors.length >= 1);
@@ -142,7 +142,7 @@ test('补丁没有可识别字段时明确报错', () => {
   reviewAction({ action: 'ingest', file }, dir);
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
-  assert.throws(() => reviewAction({ action: 'apply', text: '{"foo":1}' }, dir), /没有任何可识别字段/);
+  assert.throws(() => reviewAction({ action: 'apply', confirm_player_edit: true, text: '{"foo":1}' }, dir), /没有任何可识别字段/);
 });
 
 test('手工改 source.json 会被摘要校验拦住', () => {
@@ -163,7 +163,7 @@ test('重新 ingest 会清空下游状态，导出必须重新走流程', () => 
   reviewAction({ action: 'ingest', file }, dir);
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
-  reviewAction({ action: 'apply', text: JSON.stringify({ ptx: '新前缀' }) }, dir);
+  reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ ptx: '新前缀' }) }, dir);
   reviewAction({ action: 'export' }, dir);
   assert.equal(readReviewState(dir).phase, 'exported');
 
@@ -181,7 +181,7 @@ test('v2 导出遇到不认识的字段原样保留，不静默丢弃', () => {
   reviewAction({ action: 'ingest', file }, dir);
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
-  reviewAction({ action: 'apply', text: JSON.stringify({ ptx: 'x' }) }, dir);
+  reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ ptx: 'x' }) }, dir);
   const exp = reviewAction({ action: 'export' }, dir);
   assert.equal(exp.kind, 'v2');
   assert.ok(exp.extras.includes('foo_unknown'));
@@ -204,7 +204,7 @@ test('随机键名组合导出件沿用原字段名，cover/标签/背景不丢'
   assert.equal(ing.format, 'legacy');
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
-  reviewAction({ action: 'apply', text: JSON.stringify({ post_text: '【时间地点】\n时间：X\n地点：X\n\n【正文】X' }) }, dir);
+  reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ post_text: '【时间地点】\n时间：X\n地点：X\n\n【正文】X' }) }, dir);
   const exp = reviewAction({ action: 'export' }, dir);
   assert.equal(exp.kind, 'source');
   assert.match(exp.file, /card\.optimized\.source\.json$/);
@@ -253,8 +253,8 @@ test('连续 apply 基于当前优化版合并，不丢上一次改动', () => {
   reviewAction({ action: 'ingest', file }, dir);
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
-  reviewAction({ action: 'apply', text: JSON.stringify({ ptx: '第一版前缀' }) }, dir);
-  reviewAction({ action: 'apply', text: JSON.stringify({ post_text: '【时间地点】\n时间：X\n地点：X\n\n【正文】第二版' }) }, dir);
+  reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ ptx: '第一版前缀' }) }, dir);
+  reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ post_text: '【时间地点】\n时间：X\n地点：X\n\n【正文】第二版' }) }, dir);
   const optimized = JSON.parse(fs.readFileSync(path.join(dir, '.card-build/review/optimized.json'), 'utf8'));
   assert.equal(optimized.ptx, '第一版前缀', '第二次 apply 不得把第一次的改动丢掉');
   assert.match(optimized.post_text, /第二版/);
@@ -267,8 +267,8 @@ test('补丁里 wb / rgx_rep 类型不对时明确拒绝，不静默清空', () 
   reviewAction({ action: 'ingest', file }, dir);
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
-  assert.throws(() => reviewAction({ action: 'apply', text: JSON.stringify({ lore_bk: { a: 1 } }) }, dir), /不是数组/);
-  assert.throws(() => reviewAction({ action: 'apply', text: JSON.stringify({ rgx_rep: 'not-array' }) }, dir), /不是数组/);
+  assert.throws(() => reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ lore_bk: { a: 1 } }) }, dir), /不是数组/);
+  assert.throws(() => reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ rgx_rep: 'not-array' }) }, dir), /不是数组/);
   assert.equal(readReviewState(dir).phase, 'planned');
 });
 
@@ -307,7 +307,7 @@ test('apply 时 audit 文件缺失给友好错误，不抛 ENOENT', () => {
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
   fs.rmSync(path.join(dir, '.card-build/review/audit.json'), { force: true });
-  assert.throws(() => reviewAction({ action: 'apply', text: JSON.stringify({ ptx: 'x' }) }, dir), /审计结果不存在/);
+  assert.throws(() => reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ ptx: 'x' }) }, dir), /审计结果不存在/);
 });
 
 test('重新 ingest 会删掉旧的导出件，避免误导入', () => {
@@ -316,7 +316,7 @@ test('重新 ingest 会删掉旧的导出件，避免误导入', () => {
   reviewAction({ action: 'ingest', file }, dir);
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
-  reviewAction({ action: 'apply', text: JSON.stringify({ ptx: '新前缀' }) }, dir);
+  reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ ptx: '新前缀' }) }, dir);
   const exp = reviewAction({ action: 'export' }, dir);
   const exportFile = path.join(dir, exp.file);
   assert.ok(fs.existsSync(exportFile));
@@ -333,7 +333,7 @@ test('世界书索引位移不会把旧问题误判为新增', () => {
   reviewAction({ action: 'ingest', file }, dir);
   reviewAction({ action: 'audit' }, dir);
   reviewAction({ action: 'plan' }, dir);
-  const applied = reviewAction({ action: 'apply', text: JSON.stringify({ lore_bk: [invalid] }) }, dir);
+  const applied = reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ lore_bk: [invalid] }) }, dir);
   assert.equal(applied.phase, 'applied', '同一条非法正则从 wb[2] 移到 wb[1] 不应算新增');
   const optimized = JSON.parse(fs.readFileSync(path.join(dir, '.card-build/review/optimized.json'), 'utf8'));
   assert.equal(optimized.wb.length, 1);
@@ -349,7 +349,7 @@ test('同位置换成另一条非法正则会算新增并被拒收', () => {
   reviewAction({ action: 'plan' }, dir);
   const otherInvalid = { ...invalid, key: '[' };
   assert.throws(
-    () => reviewAction({ action: 'apply', text: JSON.stringify({ lore_bk: [valid, otherInvalid] }) }, dir),
+    () => reviewAction({ action: 'apply', confirm_player_edit: true, text: JSON.stringify({ lore_bk: [valid, otherInvalid] }) }, dir),
     /新的必修问题/,
   );
 });
@@ -394,3 +394,31 @@ test('别名表变化后的旧状态会被要求重新 ingest', () => {
   fs.writeFileSync(path.join(dir, '.card-build/review/state.json'), JSON.stringify(state, null, 2), 'utf8');
   assert.throws(() => reviewAction({ action: 'audit' }, dir), /重新 ingest/);
 });
+
+test('用户原文保护：会压缩原文的补丁默认拒收，确认后才写入；只增不减不需要确认', () => {
+  const dir = workspace();
+  const file = writeCard(dir, rawCard());
+  reviewAction({ action: 'ingest', file }, dir);
+  reviewAction({ action: 'audit' }, dir);
+  reviewAction({ action: 'plan' }, dir);
+
+  assert.throws(
+    () => reviewAction({ action: 'apply', text: JSON.stringify({ ptx: 'X' }) }, dir),
+    /压缩用户原文/,
+  );
+  const confirmed = reviewAction({
+    action: 'apply', confirm_player_edit: true,
+    text: JSON.stringify({ ptx: 'X' }),
+  }, dir);
+  assert.equal(confirmed.phase, 'applied');
+  assert.equal(confirmed.playerEdit.confirmed, true);
+  assert.ok(confirmed.playerEdit.removedChars > 0);
+
+  const grow = reviewAction({
+    action: 'apply',
+    text: JSON.stringify({ ptx: 'X\n追加一行说明' }),
+  }, dir);
+  assert.equal(grow.phase, 'applied', '只增加内容不需要确认');
+  assert.equal(grow.playerEdit.confirmed, false);
+});
+

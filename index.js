@@ -7,12 +7,15 @@ import {
   detectChanged, assemble, mergeParts, PARTS, PLAYABLE_PARTS, PART_NAMES, lintCard, lintWorldbook,
   lintRegex, lintStageJson, semanticProfile, loadWbPlan, flowOrder, lintRoutingConflict,
   pickField, pickPanelFlag, toPlatform, PLATFORM_FORMATS, normalizeRegexRules,
+  getAutomationMode, setAutomationMode, automationLabel, AUTOMATION_MODES, missingPrerequisites,
 } from './lib/core.js';
 import { runAssetAction } from './lib/asset-actions.js';
 import { keyStatus } from './lib/image-setup.js';
 import { loadManifest } from './lib/assets.js';
 import { evaluateAction } from './lib/evaluate.js';
 import { reviewAction, REVIEW_ACTIONS, normalizeReviewCard, auditReview } from './lib/review.js';
+import { reconcileAction, baselineAction, restoreAction } from './lib/reconcile.js';
+import { buildSemanticTasks, collectSemanticResults, semanticStatusText, semanticReportLine, loadSemanticReview } from './lib/semantic.js';
 import { avatarAction, AVATAR_ACTIONS } from './lib/avatar.js';
 import { resolveVisionDelegate } from './lib/vision.js';
 import { triggerCheckAction } from './lib/trigger-check.js';
@@ -88,8 +91,12 @@ function svc(ctx, name) {
 function parseArgs(raw = '') {
   const text = String(raw ?? '').trim();
   const a = {};
-  const head = text.match(/^(start|status|template|deliver|export|merge|pass|fail|pause|resume|assemble|propose|approve-design|format-mode)\b/);
+  const head = text.match(/^(start|status|template|deliver|export|merge|pass|fail|pause|resume|assemble|propose|approve-design|format-mode|reconcile|baseline|restore|mode)\b/);
   a.action = head ? head[1] : 'start';
+  if (a.action === 'mode') {
+    const rest = text.slice(head[0].length).trim();
+    if (rest && !rest.startsWith('--')) a.mode = rest.split(/\s+/)[0];
+  }
   const re = /--([a-z][a-z0-9-]*)(?:\s+"([^"]*)"|\s+'([^']*)'|\s+(\S+))?/gi;
   let m;
   while ((m = re.exec(text))) {
@@ -412,7 +419,7 @@ function renderWorkOrder(state) {
     '',
     state.brief || '（未提供，请在开始前补充）',
     '',
-    '## 四部分顺序（每部分交付后必须停止，等待用户明确 PASS）',
+    '## 四部分顺序（semi/manual：每部分交付后停止等 PASS；auto：连续生成，最后统一确认）',
     '',
     '1. 写卡正文 —— ' + SPEC.writing,
     '2. 初始化档案页 —— ' + SPEC.profile,
@@ -424,7 +431,7 @@ function renderWorkOrder(state) {
     '1. 先执行 `template --part <部分>` 取得空阶段骨架，或自行按统一骨架编写阶段 JSON。',
     '2. 把本部分实际内容填入其负责字段，其他部分字段保持合法空占位。',
     '3. 执行 `deliver --part <部分> --file <阶段 JSON 路径>`。',
-    '4. 交付成功后本部分进入 awaiting_user_validation 并停止；只有用户明确回复“第 N 部分 PASS”才可 `pass`。',
+    '4. 交付成功后本部分进入 awaiting_user_validation 并停止；只有用户明确回复“第 N 部分 PASS”才可 `pass`（semi/manual；auto 不停，最后统一确认）。',
     '',
   ].join('\n');
 }
@@ -569,10 +576,10 @@ function template(args) {
     // 世界书标签旁车：每条 wb 对应一条，生成时随手填，交付时用于机械校验。
     const planFile = path.join(out, '.card-build', 'template-wb-plan.json');
     fs.writeFileSync(planFile, JSON.stringify({
-      version: 1,
-      note: '每条 wb 对应一条；index 从 1 开始。职责=知识/规则/路由/控制词；激活=知识关键词/枚举锚/控制锚；载体=wb/ppt/ptx/post。常驻（枚举锚/控制锚）必须填 anchorSource，格式 post:【命运】模式 / enum:模式。',
+      version: 2,
+      note: '每条 wb 对应一条；index 从 1 开始。类型=character/faction/place/item/mechanic/setting/event/mystery/plot/info/relation/constraint/init/routing（只做声明，不从正文推断）；频率档=常驻/限时/条件/任务/一次性（必填：路由/骨架条目常驻，细节条目条件；未填不推断为常驻）。职责=知识/规则/路由/控制词；激活=知识关键词/枚举锚/控制锚；载体=wb/ppt/ptx/post。常驻（枚举锚/控制锚）必须填 anchorSource，格式 post:【命运】模式 / enum:模式。',
       entries: [
-        { index: 1, group: '', 职责: '知识', 激活: '知识关键词', 载体: 'wb', anchorSource: '', budget: 0, note: '' },
+        { index: 1, group: '', 类型: '', 频率档: '', 职责: '知识', 激活: '知识关键词', 载体: 'wb', anchorSource: '', budget: 0, note: '' },
       ],
     }, null, 2), 'utf8');
     extra.push(`世界书标签骨架：${planFile}（填好后另存为 .card-build/wb-plan.json）`);
@@ -600,9 +607,9 @@ function deliver(args) {
   if (!state) throw new Error('请先执行 start');
   const part = String(args.part || state.currentPart || 'writing');
   if (!PARTS.includes(part)) throw new Error('part 必须是 writing/profile/chat/variables');
-  const dependencies = state.dependencies || { profile: ['writing'], chat: ['writing', 'profile'], variables: ['writing', 'chat'] };
-  const missing = (dependencies[part] || []).filter((p) => state.parts[p].status !== 'pass');
-  if (missing.length) throw new Error(`前置部分必须先取得真实 PASS：${missing.map((p) => PART_NAMES[p]).join('、')}`);
+  const autoMode = getAutomationMode(state) === 'auto';
+  const missing = missingPrerequisites(state, part);
+  if (missing.length) throw new Error(`前置部分必须先取得真实 PASS：${missing.map((p) => PART_NAMES[p]).join('、')}${autoMode ? '（auto 模式允许“已交付待验证”，但要先 deliver 该部分）' : ''}`);
   const design = state.design && state.design.parts && state.design.parts[part];
   if (design && design.status === 'pending') {
     throw new Error(`${PART_NAMES[part]}的设计方案还没审批：先把方案讲给用户确认，再执行 approve-design --part ${part}；需要改方案就重新 propose。`);
@@ -735,6 +742,7 @@ function deliver(args) {
     if (buildWarnings.length) {
       lines.push(`内容审计（只读，不阻断）：${buildWarnings.length} 条提示（重复/跨层重复/前端重复），详见 diagnostics。`);
     }
+    lines.push(semanticReportLine(out, stage));
   }
   lines.push('本次只做结构与规则检查；未覆盖内容完整度、事实准确性、平台实际触发。');
   lines.push('交付说明请写清：未做 / 跳过 / 待确认；没有就写“无”。');
@@ -745,7 +753,9 @@ function deliver(args) {
     lines.push('回复「是」或「否」。选「是」后，第一部分原稿将转为待修订状态，并与第三部分合并设计；选「否」则可按当前版本验证第一部分。');
     lines.push('记录选择后再回复「第一部分（写卡正文）PASS」；未作选择前 PASS 会被阻止。');
   } else {
-    lines.push('当前部分已交付并停止，进入待验证状态。请导入本部分文件到平台测试；只有明确回复该部分 PASS 才能进入下一步。');
+    lines.push(getAutomationMode(state) === 'auto'
+      ? '当前部分已交付。auto 模式：继续生成下一部分，最后统一确认后再逐部分 pass 并 assemble。'
+      : '当前部分已交付并停止，进入待验证状态。请导入本部分文件到平台测试；只有明确回复该部分 PASS 才能进入下一步。');
   }
   if (part === 'profile') {
     const st = keyStatus();
@@ -802,10 +812,19 @@ function deliver(args) {
   }
 
   // 收尾提示与 PASS 全部使用部分名称；流程顺序由当前作品状态决定。
+  // auto 模式不停顿：不给 PASS 提示，改为继续下一部分。
   lines.push('');
   const order = flowOrder(state);
   const nextPart = order[order.indexOf(part) + 1];
-  if (part === 'writing' && state.adultContent && state.formatChoice === 'pending') {
+  if (getAutomationMode(state) === 'auto') {
+    if (nextPart) {
+      lines.push(`auto 模式：不停顿，下一部分是${PART_NAMES[nextPart]}，继续生成；全部完成后统一向用户汇报并请其一次性确认。`);
+    } else if (part === 'variables') {
+      lines.push('auto 模式：四部分已完成，继续 assemble。');
+    } else {
+      lines.push('auto 模式：当前部分已交付，继续按流程推进到 assemble；全部完成后统一确认。');
+    }
+  } else if (part === 'writing' && state.adultContent && state.formatChoice === 'pending') {
     lines.push('在确认第一部分前，请先选择格式方案；选「是」会把第一部分与第三部分合并设计。');
   } else if (nextPart === 'chat' && state.formatChoice === 'semantic') {
     lines.push('下一步：第三部分（聊天页样式）。此方案先完成第一部分与第三部分，二者都 PASS 后再设计第二部分。');
@@ -820,7 +839,9 @@ function deliver(args) {
   } else {
     lines.push('当前工作流没有可自动推进的下一部分，请使用 status 查看状态。');
   }
-  lines.push(`当前待确认：${PART_NAMES[part]}。确认后回复「${PART_NAMES[part]} PASS」`);
+  if (getAutomationMode(state) !== 'auto') {
+    lines.push(`当前待确认：${PART_NAMES[part]}。确认后回复「${PART_NAMES[part]} PASS」`);
+  }
 
   return { ok: true, part, files, diagnostics, partExport, merged, message: lines.join('\n') };
 }
@@ -856,6 +877,8 @@ function statusText(out) {
     finalSuperseded: Boolean(fresh.final && fresh.final.supersededAt),
     imageSetup: keyStatus(),
     adultContent: Boolean(fresh.adultContent),
+    automationMode: getAutomationMode(fresh),
+    automationLabel: automationLabel(fresh.automationMode),
     formatChoice: fresh.formatChoice || null,
     flowOrder: flowOrder(fresh),
     design: fresh.design || { phase: 'idle', parts: {} },
@@ -1020,6 +1043,32 @@ function action(args) {  const out = outDir(args);
       writeState(out, state);
       return statusText(out);
     }
+    case 'reconcile': return reconcileAction(out, args);
+    case 'baseline': return baselineAction(out, args);
+    case 'restore': return restoreAction(out, args);
+    case 'semantic-pack': return buildSemanticTasks(out, args.file);
+    case 'semantic-collect': return collectSemanticResults(out, args.content ?? args.file, args.file);
+    case 'semantic-status': return semanticStatusText(out, args.file);
+    case 'mode': {
+      const state = readState(out);
+      if (!state) throw new Error('未找到作品状态：请先执行 start。');
+      const wanted = args.mode ?? args.content;
+      if (!wanted) {
+        const cur = getAutomationMode(state);
+        return JSON.stringify({
+          mode: cur,
+          label: automationLabel(cur),
+          options: AUTOMATION_MODES.map((m) => ({ mode: m, label: automationLabel(m) })),
+        }, null, 2);
+      }
+      const m = setAutomationMode(state, wanted);
+      writeState(out, state);
+      return `自动化模式已切换为：${automationLabel(m)}。${m === 'auto'
+        ? '四部分连续生成，只在改变卡片类型时问一次，最后统一确认。'
+        : m === 'semi'
+          ? '每部分开始前批量问一次，交付后停等 PASS。'
+          : '不主动问、不主动推进，只执行用户当前指令。'}切换后从下一步生效。`;
+    }
     case 'assemble': {
       const res = assemble(out, { format: args.format });
       const head = res.playable
@@ -1077,7 +1126,7 @@ function exportPart(args) {
   };
 }
 
-const TOOL_ACTIONS = ['start', 'propose', 'approve-design', 'status', 'template', 'deliver', 'export', 'merge', 'pass', 'fail', 'pause', 'resume', 'assemble'];
+const TOOL_ACTIONS = ['start', 'propose', 'approve-design', 'status', 'template', 'deliver', 'export', 'merge', 'pass', 'fail', 'pause', 'resume', 'assemble', 'reconcile', 'baseline', 'restore', 'semantic-pack', 'semantic-collect', 'semantic-status', 'mode'];
 
 /**
  * 取服务并注册。服务已就绪时直接注册；尚未就绪时退回 ctx.inject。
@@ -1168,7 +1217,7 @@ export function apply(ctx) {
     c.effect(() => commands.register({
       name: 'card-build',
       description: '创建、恢复、验证并组装四阶段 RP 卡（语义名 card.build）',
-      input: { hint: 'start [--design clear|brainstorm]|propose|approve-design|status|template|deliver [--confirm-delete]|export|merge|pass|fail|pause|resume|assemble [--out <dir>]' },
+      input: { hint: 'start [--design clear|brainstorm]|propose|approve-design|status|template|deliver [--confirm-delete]|export|merge|pass|fail|pause|resume|assemble|reconcile [--deep]|baseline [--source upload|platform|chat|filesystem]|restore --id <id>|mode [auto|semi|manual] [--out <dir>]' },
       handler: ({ rawInput }) => {
         try {
           const args = parseArgs(rawInput);
@@ -1185,7 +1234,7 @@ export function apply(ctx) {
   bindService(ctx, 'tools', (c, tools) => {
     c.effect(() => tools.register({
       name: 'card_build',
-      description: '当用户用自然语言提出任何 RP 卡创作需求时，立即用本工具开始按其四阶段流程执行：start（out 省略＝当前工作区，request 放用户原话）→ 每部分写阶段 JSON 并 deliver → 停下等用户明确 PASS → 四部分全 PASS 后 assemble。PASS 只能由用户明确确认后调用。',
+      description: '当用户用自然语言提出任何 RP 卡创作需求时，立即用本工具开始按其四阶段流程执行：start（out 省略＝当前工作区，request 放用户原话）→ 每部分写阶段 JSON 并 deliver → 停下等用户明确 PASS → 四部分全 PASS 后 assemble。PASS 只能由用户明确确认后调用。人工修改或平台回传后，用 reconcile 看变化摘要（不全文重读），确认后用 baseline 建立新基线；restore 回退到旧基线。',
       parameters: {
         type: 'object',
         properties: {
@@ -1200,8 +1249,12 @@ export function apply(ctx) {
           file: { type: 'string', description: '阶段 JSON 文件路径（deliver 推荐）' },
           content: { type: 'string', description: '阶段 JSON 文本（deliver 备选）' },
           confirm_delete: { type: 'boolean', description: 'deliver 时确认删除上一版世界书条目；未带此参数会拦下删除' },
+          deep: { type: 'boolean', description: 'reconcile 时忽略 mtime/size 快路径，强制重新计算全部哈希' },
+          source: { type: 'string', enum: ['upload', 'platform', 'chat', 'filesystem', 'manual', 'unknown'], description: 'baseline 时：新基线的来源；默认 manual' },
+          id: { type: 'string', description: 'restore 时：要回退到的基线 id' },
           format: { type: 'string', enum: Object.keys(PLATFORM_FORMATS), description: '导出格式；assemble 时使用，默认 v2' },
           feedback: { type: 'string', description: 'FAIL 时记录的平台反馈' },
+          mode: { type: 'string', enum: ['auto', 'semi', 'manual'], description: 'mode 时使用：自动化模式（全自动/半自动/手动）；省略则读取当前模式' },
         },
         required: ['action'],
       },
@@ -1258,6 +1311,7 @@ export function apply(ctx) {
           player_input_chars: { type: 'number', description: '本次玩家输入的字符数，默认 100；用于当前轮体量估算' },
           ai_output_chars: { type: 'number', description: '历史中平均每次 AI 输出的字符数，默认 1000；用于历史体量估算' },
           force: { type: 'boolean', description: 'apply 时强制接受新增的必修问题（默认拒收）；只有用户明确同意才用' },
+          confirm_player_edit: { type: 'boolean', description: 'apply 时确认「压缩用户原文」已获用户批准：会减少字数的改写默认拒收；先向用户说明并获批准再带 true' },
         },
         required: ['action'],
       },
@@ -1811,22 +1865,31 @@ export function apply(ctx) {
         '- 拿到结论后由你继续决策。不得把"我看过了"当结论，也不得替子智能体编造观察。',
         '- 子智能体不可用时，向用户报告"当前模型无视觉、子智能体不可用"并停下，不要假装已检查。',
         '',
-        '## 流程（前三部分＝可玩版本，第四部分＝可选拓展；每部分交付后必须停下）',
+        '## 流程（前三部分＝可玩版本；auto 连续生成，semi/manual 每部分交付后停下）',
+        '### 自动化模式覆盖流程（优先级高于下面的停顿规则）',
+        '- **auto 全自动**：`propose` 后立即 `approve-design`，不等「按这个做」（用户选全自动即视为对方案与流程的授权）；每部分 `deliver` 后不停、不写「确认后回复 PASS」，直接写下一部分；第三部分后不询问分支，直接 `assemble`；全部产物完成后统一汇报默认值与产物，请用户一次性确认。只有「改变卡片类型」才问 1 个问题。成人向格式选择默认 `standard`（`format-mode --mode standard`），不询问。',
+        '- **semi 半自动**（默认）：每部分开始前用一条消息批量问（≤5 项），交付后停下等 PASS；成人向格式选择、第三部分按钮问题并入该部分批次。',
+        '- **manual 手动**：不主动问、不主动推进，只执行用户当前指令。',
+        '模式只决定「问与停」，不放宽工具权限、审批与校验。每次动手前先读 `status` 的 `automationMode`。',
         '1. writing：卡名、主提示词 `ppt`、前置词 `ptx`、后置词 `post_text`（首行「玩家输入已结束。」，其后文风约束）、开场白、世界书 `wb`（每条含正文与 key/match_type/key_region/value_region/depth/enable）。',
         '输出格式在主提示词 `ppt` 里声明：AI 输出的第一段固定为【时间地点】+「时间：」「地点：」，正文从其后开始；该标题与字段名不得改写，聊天页正则据此包裹正文容器。时间、地点取从历史对话确认的已确认事实，不再另设前置快照。',
         '首轮的地点取出生点（档案或开场确定的初始位置），时间不预先指定、由运行时 AI 首轮生成后保持连续；第一部分只写规则，不给具体时间。',
         '世界书触发词必须与档案页实际采集的字段取值逐字一致（种族、职业、出身等不出现两种叫法），否则玩家选项永远触发不到对应条目。',
         '世界书触发自包含于第一部分：能否触发只由本部分规定的输出格式与内容决定；第三部分只做玩家视角渲染，不进入 AI 上下文，不参与触发。',
-        '世界书按「知识 / 规则 → 常驻 · 条件触发」分层：每轮都要的通用规则写进 `ppt`，不放进世界书；触发源分三类——内容锚（专名/行为词，按需）、格式字段锚（每轮输出的字段值/枚举，挂上即常驻）、格式标记锚（专用标记如 IDLE/CONTINUE/END，按状态加载）；常驻必须能指明锚词来源；路由只写「何时取哪条 + 兜底」；结算层挂 `END`。常驻预算按实际常驻量自动选档：simple 800/600、complex 1600/900、large 6000–8000/1200；默认目标 simple，超过 800 进 complex，超过 1600 才进 large；显式写 `complexity: "large"` 必须同时写 `budgetNote`；单条超上限提示拆分，不自动改触发。',
+        '世界书按「知识 / 规则 → 常驻 · 条件触发」分层：每轮都要的通用规则写进 `ppt`，不放进世界书；触发源分三类——内容锚（专名/行为词，按需）、格式字段锚（每轮输出的字段值/枚举，挂上即常驻）、格式标记锚（专用标记如 IDLE/CONTINUE/END，按状态加载）；常驻必须能指明锚词来源；路由只写「何时取哪条 + 兜底」；结算层挂 `END`。世界书预算按类型经验值判断：设定 500、约束 200、剧情线 800、地点 300、机制 300、路由与控制 200、初始化 380、事件 380、信息边界 100、关系 110、物品 80、角色 350、悬念 260；超过经验值×浮动倍数（1.5–3 倍）只是评审提示，不阻断、不自动压缩、不自动改触发；单轮最坏注入提示线 1600 字。主提示词不超过 8000 字，主提示词+前置词+后置词合计必须小于 9000 字（平台会提示字数过多）。',
         '格式标记有成本：标记与判定规则都占 token，只有「需条件化的内容常驻超 1500 字 + 内容锚表达不了 + 标记能每轮确定输出」三条同时满足才用；否则直接常驻更便宜。详细规范见 `' + DOC.writing + '` 模块四。',
-        '世界书标签旁车：`.card-build/wb-plan.json`（可用 `template --part writing` 生成骨架）。每条标 职责（知识/规则/路由/控制词）、激活（内容锚/格式字段锚/格式标记锚）、载体（wb/ppt/ptx/post）；常驻条目必填 `anchorSource`（如 `post:【命运】模式`）。没有该文件时校验跳过，旧卡不受影响。',
+        '世界书标签旁车：`.card-build/wb-plan.json`（可用 `template --part writing` 生成骨架）。每条标 类型（character/faction/place/item/mechanic/setting/event/mystery/plot/info/relation/constraint/init/routing）、职责（知识/规则/路由/控制词）、激活（内容锚/格式字段锚/格式标记锚）、载体（wb/ppt/ptx/post）；常驻条目必填 `anchorSource`（如 `post:【命运】模式`）。类型只做作者侧声明、不从正文推断；未声明类型的条目不套经验值。频率档也逐条声明：路由/骨架条目（在场名单、可达区域、势力简介、判定口径、通用禁则）常驻，细节条目条件；未声明频率档时不推断为常驻。没有该文件时校验跳过，旧卡不受影响。',
+        '语义评审（可选，不阻断）：世界书写完后，如需检查短而重要条目的可执行性，先 `semantic-pack` 出任务包（按类型分桶 + 依赖链冲突组），逐组交给子智能体、只回结构化结论，再用 `semantic-collect` 回收；工具会逐字校验引文、按正文摘要绑定结论（改过即失效）。评审不写进卡、不阻断交付，只进本地报告。',
+        '预算越线是评估输入，不是错误：WB102（单条/总量）、WB117（同键多条）、WB118（最坏命中）都只是数字提示。先判断该内容是否每轮都必须、是否重复、是否职责越界、能否改条件触发；确认必要就保留，并在交付说明里写理由。**绝不为凑预算删节、缩写或省略世界书正文**——完整性优先于预算。只有 CUE019/020（平台字数硬线）才是必须改的。',
+        '用户改动保护：用户对卡的修改或补充，先评估是否确有修改必要；非必要就尊重原文，不因预算或体量擅自删节、改写或省略。确有必要的改动，先在回答里向用户说明「改什么、为什么、会损失什么」，得到明确批准后再动手。card_review 的 apply 只要会让原文变短或删条就默认拒收，必须带 confirm_player_edit=true 才能写入（用于你已获批准的场合）。',
         '状态机是可选方案（输出标记 → 条件加载规则），不启用时 `ppt` 不得承诺阶段/时限/进度。',
         '世界书部署字段一律用平台默认值，不要询问用户、也不要照抄任何示例数字：sort=0、depth=0、probability=100、value_region=1、key_region=6、value_type=0。只有用户明确要求更深扫描时才改 depth。',
         '2. profile：`desc` 完整单文件 HTML。硬约束：地图/全景/立绘/插画必须用 `image_asset` 产图，不得用 CSS 或手写 SVG 拼替代品；透明人物立绘走 Recraft、其余位图走 Seedream；轮播类交互必须首尾循环；界面文案面向玩家，禁止复述需求或数据来源；抽取库条目必须含名称与效果，不许空壳条目；重新随机必须重抽所有未锁定字段，不得残留上一次的选中值或「未知」。**跨部分边界：desc 只做初始化页 iframe 内控件；平台聊天原生输入/发送按钮/消息气泡归第三部分，不得在 desc 里新建聊天输入替代它。**若需求是“终端风格输入栏”，只在第三部分 built_in_css 改原生输入；desc 里只能做展示或复制，不能发送到聊天。**平台环境（docs/2 §2.9.5 与 4.4）：容器宽约 1000/1240/1415、高约 484，外观按这三档设计并监听尺寸变化重算布局；外层页面无滚动条，超长内容由卡内滚动区承担；无保存接口，前端状态只放内存（刷新/重进即失属预期）；无 allow-modals，禁止 alert/confirm/prompt。**',
         '复制按钮（`desc` 内，见 档案页 §3.6.1，2026-11-16 平台实测）：只能走 `document.execCommand("copy")`——首选临时 textarea（fixed 移出视口、readonly、复制后移除），失败再用选中页面可见文本；禁止 `navigator.clipboard`（writeText / write / ClipboardItem）与 `window.clipboardData` 作主路径或兜底，它们在平台 iframe 里必然失败。复制必须在点击处理函数同步栈内执行（先 await / 先请求再复制会失效）；成功/失败以 execCommand 返回值为准，不得点后固定显示“已复制”；失败要给可选中的文本让玩家手动复制。',
         '动态几何（见 档案页 §2.11）：图像上的点位必须相对图像内容框定位，图片与点位同处一个变换容器（transform 不得只加在 img 上）；位移只能由布局尺寸推导，禁止用 getBoundingClientRect 反推已变换坐标；循环轮播的瞬移复位要等动画结束（transitionend 或同源时长）；受约束控件钳制后回写控件本身并动态更新 max，约束收紧时回写当前值；拖拽用 pointerdown/move/up（move/up 挂 window），8px 阈值区分点击与拖动，容器声明 touch-action，拖动期间关 transition。',
         '3. chat：`built_in_css` 与 `rgx_rep`。每条正则：`scope` 省略即 1（USER），要 AI=2 / GLOBAL=10 才显式写；`is_enable` 必填；`match_regex` 与 `replace_text` 配对，`replace_text` 允许空字符串；`is_only_render` 按需。',
-        '进入第三部分、开始出方案前，必须先问用户一句：「这张卡要不要做行动建议一键复制按钮？平台会把前三条行动建议渲染成可点击按钮。」用户选「是」时，先返工第一部分的【行动建议】规则（标题 + `<suggested_questions>` 前 3 条 + 第 4 条块外），重新交付并重新取得第一部分 PASS，再继续第三部分；选「否」时按原纯文本行动建议继续。不要在第三部分开始时默认做按钮，也不要在第一次写第一部分时预写平台格式。',
+        '自动化模式（`status` 里的 `automationMode`，默认 semi）：auto 全自动＝四部分连续生成，只在「改变卡片类型」时问一次，最后统一确认后逐部分 pass 并 assemble；semi 半自动＝每部分开始前用一条消息批量问（≤5 项），该部分交付后停等 PASS；manual 手动＝不主动问、不主动推进，只执行用户当前指令。模式只决定「问与停」，不放宽工具权限、审批与校验；切换从下一步生效。每次提问前先读 status 的 automationMode，不要凭记忆。',
+        '进入第三部分、开始出方案前，必须先问用户一句：「这张卡要不要做行动建议一键复制按钮？平台会把前三条行动建议渲染成可点击按钮。」（auto 模式默认不做、在交付说明写明；semi 模式并入本部分批次提问；manual 模式等用户指令。）用户选「是」时，先返工第一部分的【行动建议】规则（标题 + `<suggested_questions>` 前 3 条 + 第 4 条块外），重新交付并重新取得第一部分 PASS，再继续第三部分；选「否」时按原纯文本行动建议继续。不要在第一次写第一部分时预写平台格式。',
         '正文容器的正则起点用第一部分已固定的首段【时间地点】：从该段到下一固定段落标题之间是完整正文块，可整体包进同一个容器；不要另造锚点，也不要改动第一部分已交付的标题与字段名。',
         '背景图：平台字段 `bg_image`（电脑）/ `bg_mobile`（手机）由作者填写 URL，插件不产出这两项资产，CSS 不得写死图片地址。',
         '气泡半适配不透明度滑块：内层容器一律 transparent；气泡本体底色只写 `:not([style])` / `[style=""]` 兜底，不得无条件 `background !important` 覆盖平台内联样式；气泡与正文不用 backdrop-filter 或整块遮罩；页面根容器与输入区渐隐层不得用不透明实色块压住背景图。验收标准是滑块为 0 时背景图在桌面与手机宽度下完整可见。',
@@ -1861,16 +1924,16 @@ export function apply(ctx) {
         '## 每一部分先出方案、再动手',
         '每个部分开工前，先给用户看这一部分要做什么（通俗版）：本部分负责什么、会改哪些文件、用户会看到什么、需要用户决定什么。',
         '方案定稿后用 `propose --part <部分> --file <方案 md>` 记录，等用户明确确认后 `approve-design --part <部分>`，再实现并 deliver。方案未批准时 deliver 会被拒绝。',
-        '上一部分 PASS 后，先问用户“对下一部分有没有补充要求”；没有补充就展示你的默认方案，等确认后再做。',
+        '上一部分 PASS 后，先问用户“对下一部分有没有补充要求”（semi/manual）；没有补充就展示你的默认方案，等确认后再做。auto 不问，直接按默认方案写下一部分。',
         '第三部分是例外：它通过后先说明“现在已是可玩版本”，让用户选组装/评估/第四部分；只有用户选了第四部分，才出面板方案。',
         '',
         '## 每部分交付后的收尾格式（固定，不得省略）',
         '交付消息里先给文件与验证方式，然后：',
         '1. 主动问一句「对下一部分有没有想法」，给玩家补充的入口——不要等玩家自己想起来提；',
-        '2. 最后一行固定写「确认后回复「第 N 部分 PASS」」，后面不再接任何内容。',
+        '2. 最后一行固定写「确认后回复「第 N 部分 PASS」」，后面不再接任何内容（semi/manual；auto 收尾写一次性确认与默认值清单）。',
         'PASS 措辞统一用部分名（第一部分：写卡正文 / 第二部分：初始化档案页 / 第三部分：聊天页 CSS 与正则 / 第四部分：变量面板），不要用「第 N 部分」数字，避免顺序调整时产生歧义。',
         '成人向卡第一部分交付后，先按「成人向卡的输出格式方案」一节让用户选择，再提示 PASS。',
-        '第三部分是例外：它是最后一个必做部分，交付时不问第四部分的想法，只说明第四部分属可选拓展；等玩家 PASS 并明确选择「进入拓展功能」后，再问一句「对面板有什么想法或偏好」。',
+        '第三部分是例外：它是最后一个必做部分，交付时不问第四部分的想法，只说明第四部分属可选拓展；等玩家 PASS 并明确选择「进入拓展功能」后，再问一句「对面板有什么想法或偏好」（auto 模式不分叉，直接 assemble）。',
         '玩家在过程中提出完善方案 → 直接按其方案执行；只给模糊想法 → 先给两三条不同方向的选择，再动手。',
         'deliver 成功会自动产出两份：`part-N-*.v2.json`（只含本部分的导入件，用于单独验证这一部分）与 `card.json`（把当前已交付部分累计组装，每次交付覆盖更新）。平台导入是整卡覆盖：单测某部分导入 part 件，恢复整张卡导入 card.json。',
         '需要手动重出时用 `export --part X`（单部分）或 `merge`（累计）；`assemble` 在「前三部分 PASS」时即可生成可玩版本，四部分都 PASS 时生成完整版。导出前不得声称平台已验证。',
@@ -1907,6 +1970,7 @@ export function apply(ctx) {
         '## 文件编辑与编码',
         '- 禁止用 PowerShell `Get-Content -Raw` + `Set-Content -Encoding UTF8` 改写含中文的 UTF-8 文件：Windows PowerShell 会按 ANSI 解码 UTF-8，造成不可逆乱码。',
         '- 改文件优先用 `read` / `edit` / `write` 工具；必须用脚本时，让 Node 以 `utf8` 读写；必须用 PowerShell 时，用 `[System.IO.File]::ReadAllText` / `WriteAllText` 并显式指定 UTF-8 编码，禁止 `Get-Content` / `Set-Content` 往返。',
+        '- 人工修改或平台回传后：先 `card_build reconcile` 做便宜检查（只输出变化对象，不全文重读）；无异常时默认把当前版本作为新基线，直接 `baseline --source upload|platform|chat|filesystem`；只有缺字段、卡名变、条目骤减或用户要求时才先问。回退用 `restore --id <id>`。不要每次手写 diff 脚本。',
         '',
         '## 硬规则',
         '- 用户上传自制卡（评估、优化、查逻辑或体量）时走 `card_review`，不要走 card_build 四部分流程；`apply` 前必须有用户对优化方案的明确同意。',

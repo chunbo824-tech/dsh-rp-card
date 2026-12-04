@@ -258,6 +258,97 @@ window.__ModuleLoader__.load({
       return React.createElement('div', { style: css.inline }, text || 'image_asset 已完成')
     }
 
+    const MODES = [
+      { id: 'auto', label: '全自动', desc: '一次性完成全卡，只在改类型时问一次' },
+      { id: 'semi', label: '半自动', desc: '每部分开始前批量问一次，交付后等 PASS' },
+      { id: 'manual', label: '手动', desc: '不主动问、不主动推进，按你的指令' },
+    ]
+
+    const MODE_KEY = 'rp-card:automationMode'
+
+    function AutomationModeButton(props) {
+      const [mode, setMode] = React.useState(() => {
+        try { return localStorage.getItem(MODE_KEY) || 'semi' } catch { return 'semi' }
+      })
+      const [open, setOpen] = React.useState(false)
+      const [note, setNote] = React.useState('')
+      const current = MODES.find((m) => m.id === mode) || MODES[1]
+
+      const pick = async (id) => {
+        setMode(id)
+        setOpen(false)
+        setNote('')
+        try { localStorage.setItem(MODE_KEY, id) } catch { /* 忽略 */ }
+        const remote = props && props.remote
+        try {
+          if (remote && remote.commands && typeof remote.commands.execute === 'function') {
+            await remote.commands.execute('card-build', { rawInput: `mode ${id}` })
+            setNote('已切换')
+          } else {
+            setNote(`请发送 /card-build mode ${id}`)
+          }
+        } catch (e) {
+          setNote(`切换失败：${e && e.message ? e.message : String(e)}`)
+        }
+      }
+
+      const base = {
+        display: 'inline-flex', alignItems: 'center', gap: 6,
+        height: 30, padding: '0 10px', borderRadius: 999,
+        border: '1px solid var(--dsw-alias-border-subtle, rgba(255,255,255,.16))',
+        background: 'transparent', color: 'inherit', cursor: 'pointer',
+        fontSize: 12, lineHeight: 1, whiteSpace: 'nowrap',
+      }
+
+      return React.createElement('div', { style: { position: 'relative', display: 'inline-block' } },
+        React.createElement('button', {
+          type: 'button',
+          'aria-haspopup': 'listbox',
+          'aria-expanded': open,
+          'aria-label': `自动化模式，当前：${current.label}`,
+          title: note || current.desc,
+          style: base,
+          onClick: () => setOpen((v) => !v),
+          onKeyDown: (e) => { if (e.key === 'Escape') setOpen(false) },
+        },
+        React.createElement('span', { 'aria-hidden': true, style: { display: 'inline-flex' } },
+          React.createElement('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none' },
+            React.createElement('path', { d: 'M8 1.8 13 3.8v4.3c0 3.7-2.7 5.3-5 6.1-2.3-.8-5-2.4-5-6.1V3.8L8 1.8Z', stroke: 'currentColor', strokeWidth: 1.2, strokeLinejoin: 'round' }),
+            React.createElement('path', { d: 'M8 5v4M8 10.6v1', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
+          ),
+        ),
+        React.createElement('span', null, current.label),
+        React.createElement('span', { 'aria-hidden': true, style: { opacity: .6, fontSize: 10 } }, '▾'),
+        ),
+        open && React.createElement('div', {
+          role: 'listbox',
+          'aria-label': '自动化模式',
+          style: {
+            position: 'absolute', bottom: 'calc(100% + 6px)', right: 0, zIndex: 2147483000,
+            minWidth: 232, padding: 6, borderRadius: 12,
+            background: 'var(--dsw-alias-bg-elevated, #1f1f22)',
+            border: '1px solid var(--dsw-alias-border-subtle, rgba(255,255,255,.14))',
+            boxShadow: '0 8px 28px rgba(0,0,0,.35)',
+          },
+        }, MODES.map((m) => React.createElement('button', {
+          key: m.id, type: 'button', role: 'option', 'aria-selected': m.id === mode,
+          onClick: () => pick(m.id),
+          style: {
+            display: 'flex', width: '100%', alignItems: 'center', gap: 8,
+            padding: '8px 10px', borderRadius: 8, border: 0, cursor: 'pointer',
+            background: m.id === mode ? 'var(--dsw-alias-bg-hover, rgba(255,255,255,.08))' : 'transparent',
+            color: 'inherit', textAlign: 'left',
+          },
+        },
+        React.createElement('span', { style: { width: 14, textAlign: 'center', opacity: .9 } }, m.id === mode ? '✓' : ''),
+        React.createElement('span', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+          React.createElement('span', { style: { fontSize: 13 } }, m.label),
+          React.createElement('span', { style: { fontSize: 11, opacity: .65 } }, m.desc),
+        ),
+        ))),
+      )
+    }
+
     const inject = ['slots', 'remote', 'remote.credentials']
 
     function apply(ctx) {
@@ -276,6 +367,14 @@ window.__ModuleLoader__.load({
         label: () => '图像能力',
         inject: () => ({ credentials }),
       }, SettingsPanel))
+
+      // 输入栏左侧工具行：紧跟权限选择器之后（conversation.input.left 是 list 槽）。
+      ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+        name: 'conversation.input.left',
+        id: 'rp-card-automation-mode',
+        order: 10,
+        inject: () => ({ remote: ctx.remote }),
+      }, AutomationModeButton))
     }
 
     exports.apply = apply

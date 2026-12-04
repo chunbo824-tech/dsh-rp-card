@@ -178,6 +178,20 @@ RECRAFT_API_KEY
 
 ---
 
+## 人工修改与基线（reconcile / baseline / restore）
+
+人工修改可能来自上传、平台回传、对话输入或直接在资源管理器改文件，插件不要求编辑日志，也不每次重读全文。
+
+- `card_build reconcile`：按字段/世界书条目/record 的对象级哈希，列出“哪些变了”；只输出变化摘要，完整报告在 `.card-build/reconcile/last.md`。`--deep` 强制重算全部哈希。
+- `card_build baseline --source upload|platform|chat|filesystem`：把当前文件树登记为新基线；上一版会快照到 `.card-build/baselines/<id>/`。
+- `card_build restore --id <id>`：回退到某个基线；回退前的当前版本会先快照。
+- 平台回传的字段名/文件名变化会先归一化再比对；内容相同只报“仅格式变化”，不制造假 diff。
+- 世界书条目按“内容 hash → group+key → 正文 hash”匹配，前面插入一条不会把后面全判成修改。
+
+建议：上传/回传后先 `reconcile` 做便宜检查；无异常时默认直接 `baseline` 作为新基线；传错了用 `restore` 回退。
+
+---
+
 ## 平台导出
 
 - 按目标平台 40 键结构组装，字段名与枚举已实测导入通过。

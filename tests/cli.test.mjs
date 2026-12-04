@@ -184,4 +184,21 @@ try {
   process.chdir(originCwd);
 }
 
+// 12. reconcile / baseline 命令链路（人工修改对账）
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-reconcile-cli-'));
+  const file = path.join(dir, 'part-1-writing.json');
+  const baseCard = { title: '对账', ppt: '主提示', ptx: '', post_text: '', opening_statement: '', wb: [] };
+  fs.writeFileSync(file, JSON.stringify(baseCard, null, 2));
+  assert.match(run(`baseline --out "${dir}" --source upload`), /已建立新基线/);
+  assert.match(run(`reconcile --out "${dir}"`), /一致/);
+  fs.writeFileSync(file, JSON.stringify({
+    ...baseCard,
+    wb: [{ group: 'g', match_type: 2, key: '_or_新', key_region: 6, value_region: 1, value: '新条目', enable: true }],
+  }, null, 2));
+  const report = run(`reconcile --out "${dir}"`);
+  assert.match(report, /世界书：\+1\/-0\/~0/);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 console.log('cli flow test passed');

@@ -20,8 +20,13 @@ assert.equal(lintStageJson('writing',{...base,summary:undefined}).filter(x=>x.se
 const cueIds=(post)=>lintStageJson('writing',{...base,post_text:post}).map((x)=>x.id);
 assert.ok(!cueIds(postText).includes('CUE010'));
 assert.ok(cueIds('【正文】X\n\n【角色信息】\n姓名：X').includes('CUE010'),'缺少首段应报 CUE010');
-assert.ok(cueIds('【正文】X\n\n【时间地点】\n时间：X\n地点：X').includes('CUE011'),'首段不在最前应报 CUE011');
+assert.ok(cueIds('【正文】X\n\n【时间地点】\n时间：X\n地点：X').includes('CUE021'),'首段不在最前应报 CUE021');
+assert.ok(!cueIds('【正文】X\n\n【时间地点】\n时间：X\n地点：X').includes('CUE011'),'首段顺序问题不得再复用 CUE011（CUE011 专指自我审查痕迹）');
 assert.ok(cueIds('【时间地点】\n地点：X\n\n【正文】X').includes('CUE012'),'缺「时间：」应报 CUE012');
+// 段落顺序声明里的【时间地点】后面紧跟下一个段落名、不含字段；定义段带齐字段时不得误报
+const orderedText='【时间地点】 → 正文 → 【角色信息】 → 【记忆区】 → 【行动建议】\n'+postText;
+assert.ok(!cueIds(orderedText).includes('CUE012'),'顺序声明写在定义段之前时不应误报 CUE012');
+assert.ok(!cueIds(orderedText).includes('CUE010'),'顺序声明与定义段共存时不应误报 CUE010');
 // 轻量卡：输出格式可挪到前置词，且允许内置 CSS 美化时用代码包裹固定段
 const ptxFormat='【时间地点】\n时间：X\n地点：X\n\n【正文】X\n\n【角色信息】\n姓名：X\n\n【记忆区】\n短期：1. X\n\n【行动建议】\n1. X\n2. X\n3. X\n4. 自定义：';
 const ptxBase={...base,ppt:'主提示',ptx:ptxFormat,post_text:'玩家输入已结束。\n文风约束：冷静克制。'};
