@@ -91,7 +91,27 @@ jobs:
             exit 0
           fi
           if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes-from-tag
+            # 正文取 CHANGELOG 的对应版本小节。
+            # 不用 --notes-from-tag：actions/checkout 默认 --no-tags，runner 上的 tag 是指向提交的
+            # 轻量 tag，拿不到附注内容，会回退成提交标题。
+            version="${GITHUB_REF_NAME#v}"
+            node -e '
+              const fs = require("fs");
+              const v = process.argv[1];
+              const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+              const start = lines.findIndex((l) => l === "## " + v);
+              if (start < 0) process.exit(1);
+              let end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
+              if (end < 0) end = lines.length;
+              process.stdout.write(lines.slice(start + 1, end).join("\n").trim() + "\n");
+            ' "${version}" > /tmp/release-notes.md
+            if [ -s /tmp/release-notes.md ]; then
+              echo "::notice title=release-notes::取 CHANGELOG ${version} 小节（$(wc -l < /tmp/release-notes.md) 行）"
+              gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes-file /tmp/release-notes.md
+            else
+              echo "::warning title=release-notes::CHANGELOG 没有 ${version} 小节，回退到 tag 附注"
+              gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes-from-tag
+            fi
           else
             gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --generate-notes
           fi
