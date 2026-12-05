@@ -17,7 +17,7 @@ import { evaluateAction } from './lib/evaluate.js';
 import { reviewAction, REVIEW_ACTIONS, normalizeReviewCard, auditReview } from './lib/review.js';
 import { reconcileAction, baselineAction, restoreAction } from './lib/reconcile.js';
 import { buildSemanticTasks, collectSemanticResults, semanticStatusText, semanticReportLine, loadSemanticReview } from './lib/semantic.js';
-import { evaluateToolCall, loadAllowlist } from './lib/tool-guard.js';
+import { evaluateToolCall, loadAllowlist, ruleCodeOf } from './lib/tool-guard.js';
 import { avatarAction, AVATAR_ACTIONS } from './lib/avatar.js';
 import { resolveVisionDelegate } from './lib/vision.js';
 import { triggerCheckAction } from './lib/trigger-check.js';
@@ -1219,15 +1219,7 @@ export function apply(ctx) {
       .slice(0, 300)
       .replace(/((?:token|secret|password|passwd|pwd|api[_-]?key|authorization)\s*[=:]\s*)\S+/gi, '$1***')
       .replace(/Bearer\s+\S+/gi, 'Bearer ***');
-    const ruleOf = (reason) => {
-      if (!reason) return null;
-      if (/内联代码/.test(reason)) return 'inline_script';
-      if (/不是登记的脚本/.test(reason)) return 'unregistered_script';
-      if (/创建新的可执行脚本/.test(reason)) return 'new_script';
-      if (/临时拉取/.test(reason)) return 'package_runner';
-      if (/嵌套执行内联脚本/.test(reason)) return 'nested_shell';
-      return 'other';
-    };
+    const ruleOf = (reason) => ruleCodeOf(reason);
     const categoryOf = (name) => (name === 'pwsh' || name === 'bash' ? 'shell'
       : name === 'write' ? 'write'
         : name === 'read' || name === 'grep' ? 'read'
