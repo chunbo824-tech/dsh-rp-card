@@ -1,5 +1,24 @@
 # 更新记录
 
+## 1.7.15-beta.6
+
+测试版：卡资料任务的工具守卫（opt-in，默认关闭）。
+
+- 守卫（`lib/tool-guard.js`；全局注册，只有 `card-task` 标记存在时才判定）：
+  - 防替代实现：新建脚本、`node -e` / `python -c` 内联、未登记脚本、`npx` 等包运行器。
+  - 受保护数据解析：平台导出件路径 + `Get-Content` / `ReadAllText` + `ConvertFrom-Json` 出现在同一条命令即拒绝。
+  - heredoc 临时脚本：here-string + 写脚本文件或同命令交给运行时执行即拒绝。
+  - 动态执行：`node $var`、`& $var`、`Start-Process` 拉起运行时、`Invoke-Expression`。
+  - 脚本白名单 `lib/guard-allowlist.json` 只登记具体文件（当前 3 个），不登记目录；未登记一律拒绝。
+  - 拒绝理由统一带「标准业务工具」提示，模型可据此改道。
+- 开关（`%TEMP%` 下三个标记文件，默认都不存在）：`rp-card-guard-probe.on` 只记录（Shadow）、`rp-card-guard-card-task.on` 启用拦截、`rp-card-guard-deny-probe.on` 受控自检。删除标记即关闭，不需要重启。
+- 观察证据（本地 A/B/E/D 四场景）：Shadow 轮误伤 0 起；硬拦截轮 A/B 被拒后均改道 `card_review` 并完成任务，结果与审计口径一致。
+- 边界：不拦 `read` / `grep` 直读原始导出件；不做脚本内容语义分析；不承诺防字符串拼接等定向绕过。定位是 Agent 工作流约束，不是安全沙箱。
+- 发布流程：GitHub Release 正文改用 CHANGELOG 对应版本小节生成（此前只写提交标题）。
+- 测试总数 195。
+- 风险：标记文件是进程级开关，不是 Agent 级隔离；同一进程内并行 Agent 共享开关状态。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.7.15-beta.5`。
+
 ## 1.7.15-beta.5
 
 测试版：世界书类型体系与两层预算、自动化模式、人工修改对账，写卡提示词矛盾全量清理。
