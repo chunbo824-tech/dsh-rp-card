@@ -1,0 +1,8 @@
+{
+  "note": "卡资料处理任务（标记文件 rp-card-guard-card-task.on 存在时）允许执行的脚本白名单。只登记具体文件，不登记目录；新增脚本必须先登记再使用。标准业务工具（card_review / card_build / card_library）不受此表限制。",
+  "scripts": [
+    "tests/cli.test.mjs",
+    "viewer/server.mjs",
+    "viewer/wait-output.mjs"
+  ]
+}

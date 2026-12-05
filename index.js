@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { libraryAction } from './lib/library/tool.js';
@@ -16,6 +17,7 @@ import { evaluateAction } from './lib/evaluate.js';
 import { reviewAction, REVIEW_ACTIONS, normalizeReviewCard, auditReview } from './lib/review.js';
 import { reconcileAction, baselineAction, restoreAction } from './lib/reconcile.js';
 import { buildSemanticTasks, collectSemanticResults, semanticStatusText, semanticReportLine, loadSemanticReview } from './lib/semantic.js';
+import { evaluateToolCall, loadAllowlist } from './lib/tool-guard.js';
 import { avatarAction, AVATAR_ACTIONS } from './lib/avatar.js';
 import { resolveVisionDelegate } from './lib/vision.js';
 import { triggerCheckAction } from './lib/trigger-check.js';
@@ -1191,6 +1193,89 @@ function resolveCwdSync(ctx) {
 
 export function apply(ctx) {
   const pluginCtx = ctx;
+
+  // 卡资料处理任务的工具守卫（全局注册，规则只在标记文件存在时生效）。
+  // 标记文件：rp-card-guard-probe.on（Shadow 观察：跑规则但只记录不拦截）/
+  //          rp-card-guard-card-task.on（启用拦截）/ rp-card-guard-deny-probe.on（受控拒绝自检）。
+  // 默认全部关闭。
+  bindService(ctx, 'tools', (c, tools) => {
+    if (!tools || typeof tools.guard !== 'function') return;
+    const WATCH = new Set(['pwsh', 'bash', 'write', 'edit', 'read', 'grep', 'job_output']);
+    const tmp = os.tmpdir();
+    const logFile = path.join(tmp, 'rp-card-guard-log.jsonl');
+    const probeMarker = path.join(tmp, 'rp-card-guard-probe.on');
+    const taskMarker = path.join(tmp, 'rp-card-guard-card-task.on');
+    const denyMarker = path.join(tmp, 'rp-card-guard-deny-probe.on');
+    const allowlistFile = path.join(PLUGIN_DIR, 'lib', 'guard-allowlist.json');
+
+    const agentId = (exec) => {
+      const a = exec && exec.agent;
+      if (!a || typeof a !== 'object') return 'unknown';
+      const id = a.id ?? a.agentId ?? (a.session && a.session.id);
+      if (id !== undefined && id !== null) return String(id);
+      return a.name ? `name:${String(a.name)}` : 'unknown';
+    };
+    const redact = (text) => String(text)
+      .slice(0, 300)
+      .replace(/((?:token|secret|password|passwd|pwd|api[_-]?key|authorization)\s*[=:]\s*)\S+/gi, '$1***')
+      .replace(/Bearer\s+\S+/gi, 'Bearer ***');
+    const ruleOf = (reason) => {
+      if (!reason) return null;
+      if (/内联代码/.test(reason)) return 'inline_script';
+      if (/不是登记的脚本/.test(reason)) return 'unregistered_script';
+      if (/创建新的可执行脚本/.test(reason)) return 'new_script';
+      if (/临时拉取/.test(reason)) return 'package_runner';
+      if (/嵌套执行内联脚本/.test(reason)) return 'nested_shell';
+      return 'other';
+    };
+    const categoryOf = (name) => (name === 'pwsh' || name === 'bash' ? 'shell'
+      : name === 'write' ? 'write'
+        : name === 'read' || name === 'grep' ? 'read'
+          : 'other');
+
+    c.effect(() => tools.guard((exec) => {
+      try {
+        const name = exec && exec.name;
+        const args = (exec && exec.arguments) || {};
+        const probe = fs.existsSync(probeMarker);
+        const task = fs.existsSync(taskMarker);
+        // Shadow Evaluation：probe 开启时也要跑完整规则，只是不返回拒绝。
+        let denial;
+        if (probe || task) {
+          try {
+            denial = evaluateToolCall(exec, { allowlist: loadAllowlist(allowlistFile), baseDir: PLUGIN_DIR });
+          } catch (e) {
+            denial = undefined; // 规则自身异常不影响调用，也不计为命中
+          }
+        }
+        if (probe && WATCH.has(name)) {
+          const size = fs.existsSync(logFile) ? fs.statSync(logFile).size : 0;
+          if (size <= 512 * 1024) {
+            fs.appendFileSync(logFile, JSON.stringify({
+              at: new Date().toISOString(),
+              agent: agentId(exec),
+              name,
+              category: categoryOf(name),
+              commandPreview: typeof args.command === 'string' ? redact(args.command) : undefined,
+              filePath: typeof args.file_path === 'string' ? args.file_path : undefined,
+              wouldDeny: denial || null,
+              rule: ruleOf(denial),
+            }) + '\n');
+          }
+        }
+        // 受控拒绝自检：只拒绝带专用标记的调用。
+        if (fs.existsSync(denyMarker) && name === 'pwsh' && typeof args.command === 'string' && args.command.includes('RP_GUARD_DENY_PROBE')) {
+          return '拒绝执行：命中受控测试标记 RP_GUARD_DENY_PROBE。原因：验证守卫拦截是否发生在命令执行之前。纠正：去掉该标记后重试，或改用 card_review ingest。';
+        }
+        if (!task) return undefined;
+        return denial;
+      } catch (e) {
+        // 守卫自身异常时默认放行，不能让插件把正常工具调用搞崩。
+        return undefined;
+      }
+    }));
+  });
+
 
 
   bindService(ctx, 'commands', (c, commands) => {
