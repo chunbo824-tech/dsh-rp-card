@@ -1,5 +1,18 @@
 # 更新记录
 
+## 1.7.15
+
+正式版：内容继承 `1.7.15-beta.6`，移除自动化模式的切换功能。
+
+- 内容同 `1.7.15-beta.6`：世界书 14 类与两层预算、人工修改对账（reconcile / baseline / restore）、上传卡评估的玩家原文保护、卡资料任务工具守卫（opt-in）等。
+- 移除模式切换：
+  - 删除 `card_build` 的 `mode` 动作与 `mode` 参数、`/card-build mode` 命令、对话输入栏的模式按钮、`state.automationMode` 与 `status` 输出里的 `automationMode` / `automationLabel`。
+  - 删除 `deliver` 的 auto 分支与「auto 允许已交付待验证作为前置」的例外；`missingPrerequisites` 一律要求前序部分真实 PASS。
+- 保留三种推进方式的定义与执行规则：全自动 / 半自动 / 手动仍写在提示词里，改为由用户一句话指定（未指定按半自动），不再持久化、不提供切换入口；三种方式都只决定「问与停」，不放宽工具权限、审批与校验，进入下一部分前都需要该部分的真实 PASS。
+- 测试总数 194。
+- 风险：旧作品目录的 `state.json` 里若残留 `automationMode` 字段，读取时忽略，不影响流程。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.7.15-beta.6`。
+
 ## 1.7.15-beta.6
 
 测试版：卡资料任务的工具守卫（opt-in，默认关闭）。

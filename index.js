@@ -8,7 +8,7 @@ import {
   detectChanged, assemble, mergeParts, PARTS, PLAYABLE_PARTS, PART_NAMES, lintCard, lintWorldbook,
   lintRegex, lintStageJson, semanticProfile, loadWbPlan, flowOrder, lintRoutingConflict,
   pickField, pickPanelFlag, toPlatform, PLATFORM_FORMATS, normalizeRegexRules,
-  getAutomationMode, setAutomationMode, automationLabel, AUTOMATION_MODES, missingPrerequisites,
+  missingPrerequisites,
 } from './lib/core.js';
 import { runAssetAction } from './lib/asset-actions.js';
 import { keyStatus } from './lib/image-setup.js';
@@ -93,12 +93,8 @@ function svc(ctx, name) {
 function parseArgs(raw = '') {
   const text = String(raw ?? '').trim();
   const a = {};
-  const head = text.match(/^(start|status|template|deliver|export|merge|pass|fail|pause|resume|assemble|propose|approve-design|format-mode|reconcile|baseline|restore|mode)\b/);
+  const head = text.match(/^(start|status|template|deliver|export|merge|pass|fail|pause|resume|assemble|propose|approve-design|format-mode|reconcile|baseline|restore)\b/);
   a.action = head ? head[1] : 'start';
-  if (a.action === 'mode') {
-    const rest = text.slice(head[0].length).trim();
-    if (rest && !rest.startsWith('--')) a.mode = rest.split(/\s+/)[0];
-  }
   const re = /--([a-z][a-z0-9-]*)(?:\s+"([^"]*)"|\s+'([^']*)'|\s+(\S+))?/gi;
   let m;
   while ((m = re.exec(text))) {
@@ -421,7 +417,7 @@ function renderWorkOrder(state) {
     '',
     state.brief || '（未提供，请在开始前补充）',
     '',
-    '## 四部分顺序（semi/manual：每部分交付后停止等 PASS；auto：连续生成，最后统一确认）',
+    '## 四部分顺序（每部分交付后停止等 PASS）',
     '',
     '1. 写卡正文 —— ' + SPEC.writing,
     '2. 初始化档案页 —— ' + SPEC.profile,
@@ -433,7 +429,7 @@ function renderWorkOrder(state) {
     '1. 先执行 `template --part <部分>` 取得空阶段骨架，或自行按统一骨架编写阶段 JSON。',
     '2. 把本部分实际内容填入其负责字段，其他部分字段保持合法空占位。',
     '3. 执行 `deliver --part <部分> --file <阶段 JSON 路径>`。',
-    '4. 交付成功后本部分进入 awaiting_user_validation 并停止；只有用户明确回复“第 N 部分 PASS”才可 `pass`（semi/manual；auto 不停，最后统一确认）。',
+    '4. 交付成功后本部分进入 awaiting_user_validation 并停止；只有用户明确回复“第 N 部分 PASS”才可 `pass`。',
     '',
   ].join('\n');
 }
@@ -609,9 +605,8 @@ function deliver(args) {
   if (!state) throw new Error('请先执行 start');
   const part = String(args.part || state.currentPart || 'writing');
   if (!PARTS.includes(part)) throw new Error('part 必须是 writing/profile/chat/variables');
-  const autoMode = getAutomationMode(state) === 'auto';
   const missing = missingPrerequisites(state, part);
-  if (missing.length) throw new Error(`前置部分必须先取得真实 PASS：${missing.map((p) => PART_NAMES[p]).join('、')}${autoMode ? '（auto 模式允许“已交付待验证”，但要先 deliver 该部分）' : ''}`);
+  if (missing.length) throw new Error(`前置部分必须先取得真实 PASS：${missing.map((p) => PART_NAMES[p]).join('、')}`);
   const design = state.design && state.design.parts && state.design.parts[part];
   if (design && design.status === 'pending') {
     throw new Error(`${PART_NAMES[part]}的设计方案还没审批：先把方案讲给用户确认，再执行 approve-design --part ${part}；需要改方案就重新 propose。`);
@@ -755,9 +750,7 @@ function deliver(args) {
     lines.push('回复「是」或「否」。选「是」后，第一部分原稿将转为待修订状态，并与第三部分合并设计；选「否」则可按当前版本验证第一部分。');
     lines.push('记录选择后再回复「第一部分（写卡正文）PASS」；未作选择前 PASS 会被阻止。');
   } else {
-    lines.push(getAutomationMode(state) === 'auto'
-      ? '当前部分已交付。auto 模式：继续生成下一部分，最后统一确认后再逐部分 pass 并 assemble。'
-      : '当前部分已交付并停止，进入待验证状态。请导入本部分文件到平台测试；只有明确回复该部分 PASS 才能进入下一步。');
+    lines.push('当前部分已交付并停止，进入待验证状态。请导入本部分文件到平台测试；只有明确回复该部分 PASS 才能进入下一步。');
   }
   if (part === 'profile') {
     const st = keyStatus();
@@ -814,19 +807,10 @@ function deliver(args) {
   }
 
   // 收尾提示与 PASS 全部使用部分名称；流程顺序由当前作品状态决定。
-  // auto 模式不停顿：不给 PASS 提示，改为继续下一部分。
   lines.push('');
   const order = flowOrder(state);
   const nextPart = order[order.indexOf(part) + 1];
-  if (getAutomationMode(state) === 'auto') {
-    if (nextPart) {
-      lines.push(`auto 模式：不停顿，下一部分是${PART_NAMES[nextPart]}，继续生成；全部完成后统一向用户汇报并请其一次性确认。`);
-    } else if (part === 'variables') {
-      lines.push('auto 模式：四部分已完成，继续 assemble。');
-    } else {
-      lines.push('auto 模式：当前部分已交付，继续按流程推进到 assemble；全部完成后统一确认。');
-    }
-  } else if (part === 'writing' && state.adultContent && state.formatChoice === 'pending') {
+  if (part === 'writing' && state.adultContent && state.formatChoice === 'pending') {
     lines.push('在确认第一部分前，请先选择格式方案；选「是」会把第一部分与第三部分合并设计。');
   } else if (nextPart === 'chat' && state.formatChoice === 'semantic') {
     lines.push('下一步：第三部分（聊天页样式）。此方案先完成第一部分与第三部分，二者都 PASS 后再设计第二部分。');
@@ -841,9 +825,7 @@ function deliver(args) {
   } else {
     lines.push('当前工作流没有可自动推进的下一部分，请使用 status 查看状态。');
   }
-  if (getAutomationMode(state) !== 'auto') {
-    lines.push(`当前待确认：${PART_NAMES[part]}。确认后回复「${PART_NAMES[part]} PASS」`);
-  }
+  lines.push(`当前待确认：${PART_NAMES[part]}。确认后回复「${PART_NAMES[part]} PASS」`);
 
   return { ok: true, part, files, diagnostics, partExport, merged, message: lines.join('\n') };
 }
@@ -879,8 +861,6 @@ function statusText(out) {
     finalSuperseded: Boolean(fresh.final && fresh.final.supersededAt),
     imageSetup: keyStatus(),
     adultContent: Boolean(fresh.adultContent),
-    automationMode: getAutomationMode(fresh),
-    automationLabel: automationLabel(fresh.automationMode),
     formatChoice: fresh.formatChoice || null,
     flowOrder: flowOrder(fresh),
     design: fresh.design || { phase: 'idle', parts: {} },
@@ -1051,26 +1031,6 @@ function action(args) {  const out = outDir(args);
     case 'semantic-pack': return buildSemanticTasks(out, args.file);
     case 'semantic-collect': return collectSemanticResults(out, args.content ?? args.file, args.file);
     case 'semantic-status': return semanticStatusText(out, args.file);
-    case 'mode': {
-      const state = readState(out);
-      if (!state) throw new Error('未找到作品状态：请先执行 start。');
-      const wanted = args.mode ?? args.content;
-      if (!wanted) {
-        const cur = getAutomationMode(state);
-        return JSON.stringify({
-          mode: cur,
-          label: automationLabel(cur),
-          options: AUTOMATION_MODES.map((m) => ({ mode: m, label: automationLabel(m) })),
-        }, null, 2);
-      }
-      const m = setAutomationMode(state, wanted);
-      writeState(out, state);
-      return `自动化模式已切换为：${automationLabel(m)}。${m === 'auto'
-        ? '四部分连续生成，只在改变卡片类型时问一次，最后统一确认。'
-        : m === 'semi'
-          ? '每部分开始前批量问一次，交付后停等 PASS。'
-          : '不主动问、不主动推进，只执行用户当前指令。'}切换后从下一步生效。`;
-    }
     case 'assemble': {
       const res = assemble(out, { format: args.format });
       const head = res.playable
@@ -1128,7 +1088,7 @@ function exportPart(args) {
   };
 }
 
-const TOOL_ACTIONS = ['start', 'propose', 'approve-design', 'status', 'template', 'deliver', 'export', 'merge', 'pass', 'fail', 'pause', 'resume', 'assemble', 'reconcile', 'baseline', 'restore', 'semantic-pack', 'semantic-collect', 'semantic-status', 'mode'];
+const TOOL_ACTIONS = ['start', 'propose', 'approve-design', 'status', 'template', 'deliver', 'export', 'merge', 'pass', 'fail', 'pause', 'resume', 'assemble', 'reconcile', 'baseline', 'restore', 'semantic-pack', 'semantic-collect', 'semantic-status'];
 
 /**
  * 取服务并注册。服务已就绪时直接注册；尚未就绪时退回 ctx.inject。
@@ -1294,7 +1254,7 @@ export function apply(ctx) {
     c.effect(() => commands.register({
       name: 'card-build',
       description: '创建、恢复、验证并组装四阶段 RP 卡（语义名 card.build）',
-      input: { hint: 'start [--design clear|brainstorm]|propose|approve-design|status|template|deliver [--confirm-delete]|export|merge|pass|fail|pause|resume|assemble|reconcile [--deep]|baseline [--source upload|platform|chat|filesystem]|restore --id <id>|mode [auto|semi|manual] [--out <dir>]' },
+      input: { hint: 'start [--design clear|brainstorm]|propose|approve-design|status|template|deliver [--confirm-delete]|export|merge|pass|fail|pause|resume|assemble|reconcile [--deep]|baseline [--source upload|platform|chat|filesystem]|restore --id <id> [--out <dir>]' },
       handler: ({ rawInput }) => {
         try {
           const args = parseArgs(rawInput);
@@ -1331,7 +1291,6 @@ export function apply(ctx) {
           id: { type: 'string', description: 'restore 时：要回退到的基线 id' },
           format: { type: 'string', enum: Object.keys(PLATFORM_FORMATS), description: '导出格式；assemble 时使用，默认 v2' },
           feedback: { type: 'string', description: 'FAIL 时记录的平台反馈' },
-          mode: { type: 'string', enum: ['auto', 'semi', 'manual'], description: 'mode 时使用：自动化模式（全自动/半自动/手动）；省略则读取当前模式' },
         },
         required: ['action'],
       },
@@ -1942,12 +1901,12 @@ export function apply(ctx) {
         '- 拿到结论后由你继续决策。不得把"我看过了"当结论，也不得替子智能体编造观察。',
         '- 子智能体不可用时，向用户报告"当前模型无视觉、子智能体不可用"并停下，不要假装已检查。',
         '',
-        '## 流程（前三部分＝可玩版本；auto 连续生成，semi/manual 每部分交付后停下）',
-        '### 自动化模式覆盖流程（优先级高于下面的停顿规则）',
-        '- **auto 全自动**：`propose` 后立即 `approve-design`，不等「按这个做」（用户选全自动即视为对方案与流程的授权）；每部分 `deliver` 后不停、不写「确认后回复 PASS」，直接写下一部分；第三部分后不询问分支，直接 `assemble`；全部产物完成后统一汇报默认值与产物，请用户一次性确认。只有「改变卡片类型」才问 1 个问题。成人向格式选择默认 `standard`（`format-mode --mode standard`），不询问。',
-        '- **semi 半自动**（默认）：每部分开始前用一条消息批量问（≤5 项），交付后停下等 PASS；成人向格式选择、第三部分按钮问题并入该部分批次。',
-        '- **manual 手动**：不主动问、不主动推进，只执行用户当前指令。',
-        '模式只决定「问与停」，不放宽工具权限、审批与校验。每次动手前先读 `status` 的 `automationMode`。',
+        '## 流程（前三部分＝可玩版本；每部分交付后停下等 PASS）',
+        '推进方式不提供切换开关：用户用一句话指定按全自动 / 半自动 / 手动推进时，按对应规则执行到本次对话结束或用户改口；没有指定就按半自动。',
+        '- **全自动**：只在「改变卡片类型」时提问，其余默认并在交付说明列出；方案用 `propose` 记录后直接 `approve-design`，不等「按这个做」；每部分交付后仍需该部分的真实 PASS 才能进入下一部分；第三部分 PASS 后直接 `assemble`，不询问分支。成人向格式选择按 `standard`（`format-mode --mode standard`），不询问。',
+        '- **半自动**（默认）：每部分开始前用一条消息批量问（≤5 项），交付后停下等 PASS；成人向格式选择、第三部分按钮问题并入该部分批次。',
+        '- **手动**：不主动问、不主动推进，只执行用户当前指令。',
+        '以上只决定「问与停」，不放宽工具权限、审批与校验；任何方式下进入下一部分都需要该部分的真实 PASS。',
         '1. writing：卡名、主提示词 `ppt`、前置词 `ptx`、后置词 `post_text`（首行「玩家输入已结束。」，其后文风约束）、开场白、世界书 `wb`（每条含正文与 key/match_type/key_region/value_region/depth/enable）。',
         '输出格式在主提示词 `ppt` 里声明：AI 输出的第一段固定为【时间地点】+「时间：」「地点：」，正文从其后开始；该标题与字段名不得改写，聊天页正则据此包裹正文容器。时间、地点取从历史对话确认的已确认事实，不再另设前置快照。',
         '首轮的地点取出生点（档案或开场确定的初始位置），时间不预先指定、由运行时 AI 首轮生成后保持连续；第一部分只写规则，不给具体时间。',
@@ -1965,8 +1924,8 @@ export function apply(ctx) {
         '复制按钮（`desc` 内，见 档案页 §3.6.1，2026-11-16 平台实测）：只能走 `document.execCommand("copy")`——首选临时 textarea（fixed 移出视口、readonly、复制后移除），失败再用选中页面可见文本；禁止 `navigator.clipboard`（writeText / write / ClipboardItem）与 `window.clipboardData` 作主路径或兜底，它们在平台 iframe 里必然失败。复制必须在点击处理函数同步栈内执行（先 await / 先请求再复制会失效）；成功/失败以 execCommand 返回值为准，不得点后固定显示“已复制”；失败要给可选中的文本让玩家手动复制。',
         '动态几何（见 档案页 §2.11）：图像上的点位必须相对图像内容框定位，图片与点位同处一个变换容器（transform 不得只加在 img 上）；位移只能由布局尺寸推导，禁止用 getBoundingClientRect 反推已变换坐标；循环轮播的瞬移复位要等动画结束（transitionend 或同源时长）；受约束控件钳制后回写控件本身并动态更新 max，约束收紧时回写当前值；拖拽用 pointerdown/move/up（move/up 挂 window），8px 阈值区分点击与拖动，容器声明 touch-action，拖动期间关 transition。',
         '3. chat：`built_in_css` 与 `rgx_rep`。每条正则：`scope` 省略即 1（USER），要 AI=2 / GLOBAL=10 才显式写；`is_enable` 必填；`match_regex` 与 `replace_text` 配对，`replace_text` 允许空字符串；`is_only_render` 按需。',
-        '自动化模式（`status` 里的 `automationMode`，默认 semi）：auto 全自动＝四部分连续生成，只在「改变卡片类型」时问一次，最后统一确认后逐部分 pass 并 assemble；semi 半自动＝每部分开始前用一条消息批量问（≤5 项），该部分交付后停等 PASS；manual 手动＝不主动问、不主动推进，只执行用户当前指令。模式只决定「问与停」，不放宽工具权限、审批与校验；切换从下一步生效。每次提问前先读 status 的 automationMode，不要凭记忆。',
-        '进入第三部分、开始出方案前，必须先问用户一句：「这张卡要不要做行动建议一键复制按钮？平台会把前三条行动建议渲染成可点击按钮。」（auto 模式默认不做、在交付说明写明；semi 模式并入本部分批次提问；manual 模式等用户指令。）用户选「是」时，先返工第一部分的【行动建议】规则（标题 + `<suggested_questions>` 前 3 条 + 第 4 条块外），重新交付并重新取得第一部分 PASS，再继续第三部分；选「否」时按原纯文本行动建议继续。不要在第一次写第一部分时预写平台格式。',
+        '推进方式（用户一句话指定；未指定按半自动）：全自动＝只在「改变卡片类型」时提问，其余默认并在交付说明列出；半自动（默认）＝每部分开始前用一条消息批量问（≤5 项）；手动＝不主动问、不主动推进，只执行用户当前指令。方式只决定「问与停」，不放宽工具权限、审批与校验；任何方式下进入下一部分都需要该部分的真实 PASS。',
+        '进入第三部分、开始出方案前，必须先问用户一句：「这张卡要不要做行动建议一键复制按钮？平台会把前三条行动建议渲染成可点击按钮。」（半自动下并入本部分批次提问；用户指定全自动或手动时按对应方式处理。）用户选「是」时，先返工第一部分的【行动建议】规则（标题 + `<suggested_questions>` 前 3 条 + 第 4 条块外），重新交付并重新取得第一部分 PASS，再继续第三部分；选「否」时按原纯文本行动建议继续。不要在第一次写第一部分时预写平台格式。',
         '正文容器的正则起点用第一部分已固定的首段【时间地点】：从该段到下一固定段落标题之间是完整正文块，可整体包进同一个容器；不要另造锚点，也不要改动第一部分已交付的标题与字段名。',
         '背景图：平台字段 `bg_image`（电脑）/ `bg_mobile`（手机）由作者填写 URL，插件不产出这两项资产，CSS 不得写死图片地址。',
         '气泡半适配不透明度滑块：内层容器一律 transparent；气泡本体底色只写 `:not([style])` / `[style=""]` 兜底，不得无条件 `background !important` 覆盖平台内联样式；气泡与正文不用 backdrop-filter 或整块遮罩；页面根容器与输入区渐隐层不得用不透明实色块压住背景图。验收标准是滑块为 0 时背景图在桌面与手机宽度下完整可见。',
@@ -1986,8 +1945,8 @@ export function apply(ctx) {
         '- 用户明确说要重新接入时，调用 `image_asset`（action=setup, mode=keys）。',
         '- 获取密钥的页面：Seedream 见火山方舟控制台，Recraft 见其 API 文档；设置卡里已带链接，不要自己编地址。',
         '',
-        '## 第三部分 PASS 后的分叉（必须停在这里让用户选）',
-        '前三部分一通过，这张卡**已经是可玩版本**，不要再自动往下做第四部分。先请用户到平台实际玩几轮，然后让用户从三项里选：',
+        '## 第三部分 PASS 后的分叉（默认停在这里让用户选；用户指定全自动时直接 assemble）',
+        '前三部分一通过，这张卡**已经是可玩版本**，不要再自动往下做第四部分。除全自动外，先请用户到平台实际玩几轮，然后让用户从三项里选：',
         '1. 完整组装 —— 调用 `assemble` 生成 card.json（可玩版本，不含变量面板），到此收工；',
         '2. RP 卡全面评估 —— 先 `assemble`，再按评估框架打分；',
         '3. 进入拓展功能（第四部分 变量面板）—— 只在用户明确选了这项时才开始做面板。',
@@ -2001,16 +1960,16 @@ export function apply(ctx) {
         '## 每一部分先出方案、再动手',
         '每个部分开工前，先给用户看这一部分要做什么（通俗版）：本部分负责什么、会改哪些文件、用户会看到什么、需要用户决定什么。',
         '方案定稿后用 `propose --part <部分> --file <方案 md>` 记录，等用户明确确认后 `approve-design --part <部分>`，再实现并 deliver。方案未批准时 deliver 会被拒绝。',
-        '上一部分 PASS 后，先问用户“对下一部分有没有补充要求”（semi/manual）；没有补充就展示你的默认方案，等确认后再做。auto 不问，直接按默认方案写下一部分。',
+        '上一部分 PASS 后：半自动与手动下，先问用户“对下一部分有没有补充要求”，没有补充就展示你的默认方案，等确认后再做；全自动下不问，直接按默认方案写下一部分并写进交付说明。',
         '第三部分是例外：它通过后先说明“现在已是可玩版本”，让用户选组装/评估/第四部分；只有用户选了第四部分，才出面板方案。',
         '',
         '## 每部分交付后的收尾格式（固定，不得省略）',
         '交付消息里先给文件与验证方式，然后：',
         '1. 主动问一句「对下一部分有没有想法」，给玩家补充的入口——不要等玩家自己想起来提；',
-        '2. 最后一行固定写「确认后回复「第 N 部分 PASS」」，后面不再接任何内容（semi/manual；auto 收尾写一次性确认与默认值清单）。',
+        '2. 最后一行固定写「确认后回复「第 N 部分 PASS」」，后面不再接任何内容。',
         'PASS 措辞统一用部分名（第一部分：写卡正文 / 第二部分：初始化档案页 / 第三部分：聊天页 CSS 与正则 / 第四部分：变量面板），不要用「第 N 部分」数字，避免顺序调整时产生歧义。',
         '成人向卡第一部分交付后，先按「成人向卡的输出格式方案」一节让用户选择，再提示 PASS。',
-        '第三部分是例外：它是最后一个必做部分，交付时不问第四部分的想法，只说明第四部分属可选拓展；等玩家 PASS 并明确选择「进入拓展功能」后，再问一句「对面板有什么想法或偏好」（auto 模式不分叉，直接 assemble）。',
+        '第三部分是例外：它是最后一个必做部分，交付时不问第四部分的想法，只说明第四部分属可选拓展；等玩家 PASS 并明确选择「进入拓展功能」后，再问一句「对面板有什么想法或偏好」。',
         '玩家在过程中提出完善方案 → 直接按其方案执行；只给模糊想法 → 先给两三条不同方向的选择，再动手。',
         'deliver 成功会自动产出两份：`part-N-*.v2.json`（只含本部分的导入件，用于单独验证这一部分）与 `card.json`（把当前已交付部分累计组装，每次交付覆盖更新）。平台导入是整卡覆盖：单测某部分导入 part 件，恢复整张卡导入 card.json。',
         '需要手动重出时用 `export --part X`（单部分）或 `merge`（累计）；`assemble` 在「前三部分 PASS」时即可生成可玩版本，四部分都 PASS 时生成完整版。导出前不得声称平台已验证。',
