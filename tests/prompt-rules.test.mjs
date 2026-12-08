@@ -82,8 +82,11 @@ assert.match(captured, /主卡是自己的作品，还是其他作者的作品/,
 assert.match(captured, /子串冲突校验/, 'MOD 必须做子串冲突校验');
 assert.match(captured, /主卡优先/, 'MOD 与主卡冲突时主卡优先');
 assert.match(captured, /无法再被自定义配置识别/, '交付必须说明导出件不可复用');
+assert.match(captured, /installedBuiltInCss_css/, '系统提示词必须写明卡片 CSS 的注入节点');
+assert.match(captured, /modCustomCss_0_css/, '系统提示词必须写明 MOD CSS 的注入节点');
+assert.match(captured, /不要自己再写这层 id/, '系统提示词必须禁止自行重复加作用域前缀');
 const modDoc = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'docs', '6-MOD写作规范.txt'), 'utf8');
-for (const needle of ['## 〇、触发与流程（硬性 UI 流程）', '## 四、冲突处理', '## 二、平台事实（权威表）', '按子串匹配校验', '23 键', '不能做', '改变量面板（', '主卡规则优先', '未验证项', '全局配置', '自定义配置']) {
+for (const needle of ['## 〇、触发与流程（硬性 UI 流程）', '## 四、冲突处理', '## 二、平台事实（权威表）', '按子串匹配校验', '23 键', '不能做', '改变量面板（', '主卡规则优先', '未验证项', '全局配置', '自定义配置', '状态栏美化', 'installedBuiltInCss_css', 'modCustomCss_0_css']) {
   assert.ok(modDoc.includes(needle), `MOD 规范缺少：${needle}`);
 }
 

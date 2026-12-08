@@ -1,5 +1,17 @@
 # 更新记录
 
+## 1.8.1
+
+MOD 写作补两条实测规则：状态栏新增内容的样式询问与取原码路径；他人主卡先拿最近三次对话作参考。
+
+- 规范补全（`docs/6-MOD写作规范.txt`）：
+  - 新增「共用：MOD 在状态栏新增内容时」：MOD 让状态栏多出字段／行／小节时，先问玩家要不要为新内容做状态栏美化；自己的卡把样式写进主卡 `built_in_css` 并重新 PASS 对应部分，他人的卡写 `custom_css` 增量。
+  - 写入平台 CSS 注入实测（2026-12-08）：卡内样式注入 `<style id="installedBuiltInCss_css">`；MOD 的 `custom_css` 注入 `<style id="modCustomCss_0_css">`，整段排在卡内样式之后；两边都由平台给每条选择器自动加 `#installedBuiltInCss` 前缀。因此不要自己再写这层 id（会双重作用域而整条失效），覆盖卡内规则只需同特异性 + 同 `!important`。§2.4、§六、§八 同步，§九 移除对应的未验证项。
+  - 取原卡样式原文只复制 `<style id="installedBuiltInCss_css">` 里的文本，不复制正文 DOM。
+  - 他人主卡：先建议玩家复制最近三次完整无截断的对话（含玩家输入与 AI 输出）作为参考，用来看清实际输出格式、状态栏字段与行文节奏。
+- 测试 194 项（新增 3 条断言，锁住两个样式节点 id 与「不要自己再写这层 id」）。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.8.0`。
+
 ## 1.8.0
 
 新增 MOD 写作支持（外置模块），并修复正式版 Release 正文。
