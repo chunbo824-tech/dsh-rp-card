@@ -73,4 +73,18 @@ const variablesDoc = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'do
 assert.match(variablesDoc, /面板内的复制没有脚本可用/, '变量面板规范缺少复制边界');
 assert.match(variablesDoc, /data-panel-copy/, '变量面板规范缺少平台原生复制说明');
 
+// 6. MOD 写作：触发流程用硬 UI 两问，内容规范随插件分发
+assert.match(captured, /## MOD 写作（用户提到「mod 写作 \/ 模组写作 \/ 写个 mod」时触发）/, '系统提示词必须有 MOD 写作触发段');
+assert.match(captured, /6-MOD写作规范\.txt/, '系统提示词必须注入 MOD 规范路径');
+assert.match(captured, /ask_user_question/, 'MOD 流程必须走硬 UI 提问');
+assert.match(captured, /主卡内（继续主卡创作）/, '第一问必须给出主卡内选项');
+assert.match(captured, /主卡是自己的作品，还是其他作者的作品/, '第二问必须区分主卡归属');
+assert.match(captured, /子串冲突校验/, 'MOD 必须做子串冲突校验');
+assert.match(captured, /主卡优先/, 'MOD 与主卡冲突时主卡优先');
+assert.match(captured, /无法再被自定义配置识别/, '交付必须说明导出件不可复用');
+const modDoc = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'docs', '6-MOD写作规范.txt'), 'utf8');
+for (const needle of ['## 〇、触发与流程（硬性 UI 流程）', '## 四、冲突处理', '## 二、平台事实（权威表）', '按子串匹配校验', '23 键', '不能做', '改变量面板（', '主卡规则优先', '未验证项', '全局配置', '自定义配置']) {
+  assert.ok(modDoc.includes(needle), `MOD 规范缺少：${needle}`);
+}
+
 console.log('prompt rules tests passed');
