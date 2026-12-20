@@ -1,0 +1,5 @@
+[mcp_servers.dsh_rp_card]
+command = "node"
+args = ['C:\path\to\dsh-rp-card-codex\stdio.js']
+env_vars = ["IMAGE_GEN_PROVIDER_API_KEY", "RECRAFT_API_KEY", "RP_CARD_ASSET_DIR", "RP_CARD_DATA_DIR", "RP_CARD_IMAGE_HOSTS", "RP_CARD_ALLOWED_DIRS", "RP_CARD_ENABLE_PAID_IMAGES"]
+tool_timeout_sec = 240

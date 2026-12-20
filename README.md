@@ -1,273 +1,70 @@
-# dsh-rp-card
+# dsh-rp-card MCP for Codex
 
-DeepSeek Harness 插件：把你的一句话想法，做成一张能导入平台直接玩的 RP 卡。
+## 阶段审核与开场
 
-四部分流水线、每部分由用户实测确认、世界书规则层校验、图像能力设置、最终一键组装成平台 JSON；也支持把你自己做的卡导进来，检查逻辑与体量（内部相对量，不宣称平台消耗）并产出优化版。
+调用 stage_schema 获取各阶段字段。stage_deliver 仅接受该阶段所属字段。可连续提交 writing、profile、chat 草稿，自动校验后一次展示给用户。用户明确批准后调用 stage_approve_bundle，传入各阶段的 revision。也可使用 stage_approve 单独确认。修改上游后需重新提交下游。
 
-> **年龄提示**：本插件面向 18 岁以上用户，用于创作虚构的成人向 / 成人题材角色扮演内容。插件本身不附带任何成人素材，所有内容由你与模型在本地生成。请自行确认所在地区法律法规与目标平台规则。
+writing 的 opening_mode 可选 direct、initializer、fallback。默认 direct，需要开场白。initializer 允许开场白为空，组装时检查档案页 HTML。fallback 需要兜底开场白及档案页。初始化页复制功能仍需查看页面确认。
 
-> **平台说明**：默认目标平台为风月（默认入口 `https://fengyue.ai`），卡片结构按该平台导出格式适配。其他平台未做适配，字段与枚举可能不同。把成品导入平台并保存时，首次会确认你常用的风月网址，之后沿用，不自动换域名。
+内部字段 opening_statement 在风月导出适配层使用本次平台回导中观察到的 open_st 键。其他导入键的兼容性仍需平台验证。field_sources 返回字段归属，建议问题独立保留。
 
----
+基于 dsh-rp-card 1.8.4（MIT）。项目提供本地 stdio MCP 服务、角色卡工作流、图像资源工具和风月电脑操作技能。原始许可位于 vendor/LICENSE。
 
-## 安装
+## Windows 安装
 
-**npm（推荐）**：
+安装 Node.js 22 或更新版本。在 PowerShell 中执行
 
-```sh
-dsh plugin --profile desktop add dsh-rp-card
-```
+    Set-Location -LiteralPath 'C:\path\to\dsh-rp-card-codex'
+    npm.cmd ci
 
-**GitHub**（想跟最新提交时用）：
+将 codex-config.example.toml 中的条目合并到用户的 Codex config.toml。已有同名条目时先核对。重新启动 Codex 后加载 MCP 服务。配置位置通常为用户目录下的 .codex/config.toml。使用其他安装路径时同步修改 args。
 
-```sh
-dsh plugin --profile desktop add github:chunbo824-tech/dsh-rp-card
-```
+本项目的 .agents/skills/fengyue-platform 可在受信任的项目中使用。若在其他项目工作，可将该技能目录复制到目标项目的 .agents/skills 下。平台操作需要当前 Codex 会话具备浏览器或 Computer Use 工具及相应权限。
 
-**本地检出**：
+## 环境配置
 
-```sh
-dsh plugin --profile desktop add /绝对路径/dsh-rp-card
-```
+从可信的本地环境或凭据管理工具向启动 Codex 的进程传入变量。不要将密钥写进聊天、配置示例或版本库。
 
-装完**完全退出 DSH 再打开**（不是关窗口），插件才会加载。
-
-装好后你会得到：
-
-- 一个对话工具 `card_build`（从零做卡）
-- 一个对话工具 `card_review`（上传自制卡做评估与优化）
-- 一个对话工具 `trigger_check`（按需检查世界书触发机制；只出本地报告/本地 viewer，不改卡）
-- 一个对话工具 `card_platform`（首次确认并记住你常用的风月网址；导入、保存与刷新验证按「平台导入与保存」规范执行）
-- 斜杠命令 `/card-build` 与 `/card-review`
-- 设置页「插件 → 图像能力」
-- 生成图像时的设置弹窗
-
-### 更新
-
-插件由 DSH 的插件管理器维护：新版本可用时，按平台给出的更新入口操作即可；如果当前 DSH 版本没有提供更新按钮，卸载后再按上面的安装命令重装一次也能升级。
-
-无论哪种方式，都**不影响你的作品目录**——卡片、`.card-build` 状态和产物都在工作区里，不在插件目录里。更新后建议重启一次 DSH 再继续做卡。
-
----
-
-## 30 秒上手
-
-1. 新建一个空目录作为作品目录，用 DSH 打开它。
-2. 直接说你的想法，例如：
-
-   ```text
-   做一个雨夜咖啡馆的日常恋爱卡，玩家是新来的常客，店主是个话不多的女人。
-   ```
-
-3. 如果需求够清楚，它会直接开工；如果太模糊，它会先给你 2–3 个方向让你选。
-4. 它给出第一部分方案，你回一句「按这个做」。
-5. 它生成第一部分并停下，告诉你怎么导入或粘贴、看什么；需要时也可以明确说「帮我导入并保存」，让它按「平台导入与保存」流程协助。
-6. 你在平台试完，回「第 1 部分 PASS」，进入第二部分。
-7. 四部分依次通过后，它组装出 `card.json`；你可以自己导入并保存，也可以明确要求助手协助导入、保存并刷新核对。
-
----
-
-## 四部分与产物
-
-| 部分 | 产出 | 平台字段 | 说明 |
-|---|---|---|---|
-| 1 写卡正文 | `01-writing.md`、`part-1-writing.json` | `name` `pre_prompt` `ptx` `post_text` `opening_statement` `lore_bk` | 主提示词、前置词、后置词、世界书 |
-| 2 初始化档案页 | `02-profile.html`、`part-2-description.json` | `desc` | 玩家填资料、生成开场文本的单文件页面 |
-| 3 聊天页 | `03-chat.css`、`part-3-chat.json` | `built_in_css` `rgx_rep` | 消息样式与正则替换 |
-| 4 变量面板（可选） | `04-variables.md`、`part-4-variable.json` | `ai_variable_tmpl` `ai_v_prompt` `ai_v_json` `extend` | 地图、商店、状态卡等 |
-
-前三部分做完就是**可玩版本**；第四部分是可选拓展。
-
-每部分交付后，插件会自动产出两份可导入文件：
-
-- `part-N-*.v2.json`：只含本部分的字段，用于单独验证；
-- `card.json`：当前已交付部分的累计组装。
-
-> 平台导入是整卡覆盖。单测某一部分就导入 part 件；恢复整张卡就导入 `card.json`。
-
----
-
-## 平台实测与 PASS（导入/保存可代办，PASS 必须本人确认）
-
-- 每部分交付后流程停止，等你在平台实际测试。
-- 导入和保存可以自己来，也可以明确说「帮我导入并保存」由助手代办；助手只在平台显示成功并刷新确认内容仍在后，才会报告已保存。
-- 助手的刷新核对只能证明内容保存到了服务器，不能证明卡的实际效果正确或好玩；实际试玩、视觉与交互、正则/变量表现仍由你确认。
-- 确认通过就回「第 1 部分 PASS」；有问题就直说哪里不对，它会改。
-- 「继续」不算 PASS。
-- PASS 绑定文件摘要：你手动改过产物，那次 PASS 会失效。
-- 第三部分通过后先停一次，让你选：组装可玩版本 / 全面评估 / 继续做变量面板。
-
----
-
-## 上传自己的卡：评估与优化
-
-已经有一张卡（平台导出的 JSON，随机键名组合都认）时，不用重做：
-
-1. 把导出文件放进工作区，说「帮我看看这张卡，逻辑和体量有没有问题」；
-2. 它先读卡并审计，给你一份报告：必修问题、体量最大的几处、最该先修的三处（体量是内部相对量，不是平台消耗）；
-   > 会抓出的典型问题包括：触发词写成半截括号（如 `【任务定制`）、世界书正文里写平台触发机制（「玩家输入出现某标记就触发」）、长条目拆错、互斥条件的必要重复被误删。
-3. 你同意优化后，它按方案改字段，再重新审计一遍；
-4. 通过后导出：源卡不是 v2 标准键组合时，生成 `card.optimized.source.json`（沿用原字段名，封面、标签、简介、背景都保留）；v2 标准键源生成 `card.optimized.v2.json`。
-
-流程分五步：读入 → 审计 → 方案 → 改写校验 → 导出。改写只会压缩、去重、补缺、重排，不会动你的世界设定与尺度；新增的逻辑错误会被拦下。平台导入是整卡覆盖，先备份原卡。
-
-审计、方案、对比与导出件都在作品目录的 `.card-build/review/` 下：`audit.md`（问题清单）、`plan.md`（优化方案）、`compare.md`（前后对比）、`card.optimized.source.json`（非 v2 标准键源，沿用原字段名）或 `card.optimized.v2.json`（v2 标准键源）、`review-report.md`（总报告）。未识别的字段名会记到 `.card-build/alias-suggestions.json`，供后续补别名，不随插件发布。
-
-> 体量按字符数折算成内部相对单位（1 个中文字约 1.0–1.7 个单位，默认 5 轮记忆），只用于同一张卡前后对比；平台按积分计费，真实消耗我们无法估算，以平台账单为准。
-
----
-
-## 给完整卡改功能（不是评估）
-
-已经有一张完整的卡，只想**加个功能 / 改某处表现**（不是查问题）时：
-
-1. 把导出文件放进工作区，直接说改什么（例如「给地图加点击折叠」「把角色面板改成两栏」）；
-2. 它先判定这件事属于哪一部分（主提示词 / 初始化页 / 聊天页渲染 / 变量面板），再只读对应规范章节，不全文通读；
-3. 改前核对相关字段，确认前端/面板/世界书里是否已经做过同一份数据，避免重复实现；
-4. 改完做本地核验（正则链、结构检查），并列出需要你在平台上实测的点；不会顺手重做整张卡。
-
-需求→部分→章节的对照表、正则链验证、世界书核验与面板数据链检查，都在 `docs/supplements/完整卡修改.md`。
-
----
-
-## 头脑风暴与方案确认
-
-需求太模糊时，插件不会硬猜，而是：
-
-1. 用一句话复述它理解的需求；
-2. 列出真正影响结构的缺口（最多三条）；
-3. 给 2–3 个方向，每个都说清「玩家会得到什么」；
-4. 你选一个，或说「你决定」，它选推荐方向并说明理由。
-
-方案会写成 `00-design-<部分>.md`，你确认后才开始生成。每一部分都遵循同样的节奏：先方案、再实现。
-
----
-
-## 图像能力（第二部分）
-
-第二部分通常需要图像资源。插件只让你填 API Key，供应商地址、模型与参数都内置：
-
-| 供应商 | 用途 | 获取地址 |
-|---|---|---|
-| Seedream 5.0 flash（火山方舟，豆包同源） | 背景图、地图、场景插画、带环境的人物图 | https://console.volcengine.com/ark/region:cn-beijing/overview |
-| recraft V4.1 | 图标、装饰、需要透明背景的人物立绘 | https://www.recraft.ai/docs/api-reference/getting-started |
-
-- 没有密钥时，进入第二部分会弹出设置窗口（也可以从「设置 → 插件 → 图像能力」打开）。
-- 只填一个也能开始，缺的那类会自动跳过。
-- 调用图像模型需要在对应服务商充值余额。
-- 不想额外花钱，可以选「不接入图像模型（纯代码实现）」：之后不再弹窗，前端全部用 CSS / 内联 SVG / 布局完成，插件不会再尝试调用接口。
-
-位图生成后的供应商链接是临时的，交付前要换成平台长期 URL：你可以自行上传到风月「创作图库」，也可以明确说「帮我上传到创作图库并复制 URL」，由助手按「创作图库图像上传」规范代办。平台图库图片右上角的操作按钮只在真实鼠标悬浮时出现，代办需要开启 DSH 电脑操作的系统级鼠标输入；否则请手动上传并复制 URL。取得长期 URL 后由助手回填并重新生成嵌入片段。
-
-密钥存放在 `~/.dsh/.credentials.yaml` 的 `refs` 段（写入前自动备份，不影响其他插件的凭据），也可以用环境变量：
-
-```text
-IMAGE_GEN_PROVIDER_API_KEY
-RECRAFT_API_KEY
-```
-
----
-
-## 世界书规则层
-
-世界书不只是百科，它承担三件事：**世界运行规则**、**路由**、**按需知识**。
-
-- **三类触发源**：内容锚（专名、行为词，按需加载）、格式字段锚（每轮输出的字段值，挂上即常驻）、格式标记锚（`IDLE`/`CONTINUE`/`END` 这类专用标记，按状态加载）。
-- **常驻有预算**：按实际常驻量选档——simple ≤800/单条 600、complex ≤1600/900、large 6000–8000/1200；显式 `complexity: "large"` 需写 `budgetNote`；单条超上限提示拆分，不自动改触发。
-- **路由必须写兜底**：否则状态切换的空窗期会掉规则。
-- **状态机可选**：不启用时，主提示词不得承诺阶段、时限、进度。
-
-插件会在交付时检查：常驻是否有锚词证据、路由是否覆盖分支、控制词是否成对、AND 词是否能命中、有没有空承诺等（WB101–WB113）。没有标签旁车文件时这些检查自动跳过，旧卡不受影响。
-
-四份创作规范随插件一起分发，位于安装目录的 `docs/`，不需要你另外准备。
-
----
-
-## 人工修改与基线（reconcile / baseline / restore）
-
-人工修改可能来自上传、平台回传、对话输入或直接在资源管理器改文件，插件不要求编辑日志，也不每次重读全文。
-
-- `card_build reconcile`：按字段/世界书条目/record 的对象级哈希，列出“哪些变了”；只输出变化摘要，完整报告在 `.card-build/reconcile/last.md`。`--deep` 强制重算全部哈希。
-- `card_build baseline --source upload|platform|chat|filesystem`：把当前文件树登记为新基线；上一版会快照到 `.card-build/baselines/<id>/`。
-- `card_build restore --id <id>`：回退到某个基线；回退前的当前版本会先快照。
-- 平台回传的字段名/文件名变化会先归一化再比对；内容相同只报“仅格式变化”，不制造假 diff。
-- 世界书条目按“内容 hash → group+key → 正文 hash”匹配，前面插入一条不会把后面全判成修改。
-
-建议：上传/回传后先 `reconcile` 做便宜检查；无异常时默认直接 `baseline` 作为新基线；传错了用 `restore` 回退。
-
----
-
-## 平台导出
-
-- 按目标平台 40 键结构组装，字段名与枚举已实测导入通过。
-- 组装会写 `card.json` 与 `build-report.md`（含验证状态、已知限制）。
-- 背景图 `bg_img` / `mobile_bg` 插件不产出：请在平台导入并保存后，在作品设置里填写；若来源里已有 URL 会原样保留。
-- 世界书、正则、变量面板分别落在 `lore_bk`、`rgx_rep`、`ai_variable_*` 字段。
-
----
-
-## 常用命令
-
-```text
-/card-build start --design clear|brainstorm
-/card-build propose --part writing --file 方案.md
-/card-build approve-design --part writing
-/card-build template --part writing
-/card-build deliver --part writing --file part-1-writing.json
-/card-build pass --part writing
-/card-build fail --part writing --feedback "哪里不对"
-/card-build status
-/card-build export --part writing
-/card-build merge
-/card-build assemble
-
-/card-review ingest --file 我的卡.json
-/card-review audit
-/card-review plan
-/card-review apply --file 改动字段.json
-/card-review export
-/card-review status
-```
-
-参数基本可以省略：作品目录＝当前工作区，平台默认 `fengyue.ai`，类型自动判定。
-
----
-
-## 数据与隐私
-
-| 内容 | 位置 |
+| 变量 | 用途 |
 |---|---|
-| 密钥 | `~/.dsh/.credentials.yaml`（`refs` 段） |
-| 是否接入图像模型 | 同文件的 `RP_CARD_IMAGE_MODE` |
-| 常用平台网址 | `~/.dsh/rp-card-platform.json`（仅根地址与确认状态，不含账号密码） |
-| 作品产物 | 你选择的工作区目录（上传卡评估在 `.card-build/review/`） |
+| RP_CARD_DATA_DIR | 项目数据与导出目录的绝对路径 |
+| RP_CARD_ASSET_DIR | 图像文件与资源记录目录的绝对路径 |
+| RP_CARD_ALLOWED_DIRS | 允许读取卡片 JSON 的目录，Windows 用分号分隔。默认进程工作目录 |
+| IMAGE_GEN_PROVIDER_API_KEY | Seedream 密钥 |
+| RECRAFT_API_KEY | Recraft 密钥 |
+| RP_CARD_IMAGE_HOSTS | 可信供应商图片下载域名，逗号分隔，填写精确主机名 |
+| RP_CARD_ENABLE_PAID_IMAGES | 设置为 1 才启用付费生成 |
 
-插件代码只在用户主动生成图像时请求上述两个服务商。平台相关操作由你在对话中明确发起：导入 JSON、保存、或在「创作图库」上传你指定的图片，由原生电脑操作能力在你已登录的 Chrome 中访问你确认的风月网址完成；平台可能使用自己的图片 CDN（实测复制到的图片地址在 `catai.wiki`）。不会静默上传作品、图片或账号凭据，也不收集登录凭据。申请图像密钥时填写的密钥只保存在本机 `~/.dsh` 凭据文件。
+建议配置绝对数据路径。未设置时，数据目录取服务进程工作目录。图片下载只接受允许名单中的 HTTPS 主机，拒绝重定向，限制响应体大小。允许名单应由管理员根据供应商可信资料配置，避免允许内网地址或不可信主机。供应商域名或模型变更时需要更新配置。
 
----
+生成前需由用户同意发送提示词及可能产生的费用，工具调用还需传 approved=true。该参数由调用方提供，服务端无法验证用户身份或确认过程。默认禁用付费生成。
 
-## 常见问题
+## 工具
 
-**没配密钥只想试试？** 选「不接入图像模型」，前端会用纯代码实现，功能不受影响，只是没有插图。
+- project_create、project_status 创建和查看项目。
+- stage_deliver 校验并提交阶段，stage_approve 确认指定内容哈希。顺序为 writing、profile、chat、可选 variables。修改上游后需重新提交并确认下游。
+- project_assemble 返回组装结果，project_export 将已确认卡片写入数据目录的新 JSON 文件。
+- card_audit、card_validate、card_compare、card_export 提供卡片审查、校验、比较及格式转换。
+- image_status、image_plan、image_generate、image_validate_svg 提供图像规划与生成。位图使用 Seedream，矢量图使用 Recraft。
+- image_list、image_set_url、image_embed 管理本地资源记录、回填 HTTPS 地址及生成 HTML。记录 URL 不代表平台已验证该图片。
+- platform_prepare 校验指定文件与站点地址。platform_compare 比较两个 JSON 的规范化核心字段，并返回完整 JSON 指纹是否一致。核心字段匹配不代表全部平台设置一致。
 
-**想换平台？** 目前的导出结构是给 `fengyue.ai` 的，换平台需要改字段映射，插件未内置适配。
+阶段 JSON 字段参考 docs 和 stage-validation.js。旧项目缺少依赖版本时需要重新提交阶段。并发更新使用锁文件。进程异常退出可能留下 .lock，确认没有进程操作该项目后再手动清理锁文件。
 
-**中途想改已经 PASS 的部分？** 直接说要改什么。改动会让该部分 PASS 失效，相关下游部分会标记为过期，需要重新验证。
+## 风月操作
 
-**卡住了怎么办？** `/card-build status` 看当前阶段；`pause` / `resume` 可以暂停恢复。
+使用 fengyue-platform 技能，通过当前会话的电脑或浏览器工具操作登录、图库上传、导入、保存与刷新核对。用户自行完成密码、验证码和身份验证。上传和保存需要明确授权。默认不发布。工具能力不足时由用户手动接手。平台页面变化时依据实际界面判断。
 
----
+## 可选 HTTP
 
-## 开发
+Codex 推荐使用 stdio。确需本机 HTTP 时，先在进程环境中设置随机且至少 32 字节的 RP_CARD_HTTP_TOKEN，再执行
 
-```sh
-node --test tests/*.test.mjs
-```
+    npm.cmd run http
 
-测试覆盖：状态机、人工门禁、方案门禁、世界书标签校验、正则回归、图像设置、平台字段映射、上传卡评估与导出、平台导入保存与创作图库上传等 57 个测试文件。
+服务仅监听 127.0.0.1:8787。请求 /mcp 时携带 Authorization Bearer 令牌。PORT 可修改端口。不要直接暴露至公网。多用户或远程部署需要额外的身份认证、授权、限流和审计。
 
----
+## 验证与限制
 
-## 许可
+可运行 npm.cmd test 执行本地测试。测试包含回环 HTTP 和 stdio 握手，不调用付费供应商。真实图像生成、平台登录、上传及保存需另外验证。
 
-MIT。详见 [LICENSE](./LICENSE)。
+SVG 使用保守的元素和属性白名单，含样式、外链或不支持结构的供应商输出可能被拒绝。当前服务面向单用户本地使用。服务无法独立证明人工确认，需 Codex 遵循技能流程。
