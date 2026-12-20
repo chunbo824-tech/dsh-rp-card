@@ -1,5 +1,7 @@
 # dsh-rp-card MCP for Codex
 
+上游发布触发、DSH 桥接派单和 Codex UI 本地安装见 [同步与插件安装](docs/同步与插件安装.md)。
+
 ## 阶段审核与开场
 
 调用 stage_schema 获取各阶段字段。stage_deliver 仅接受该阶段所属字段。可连续提交 writing、profile、chat 草稿，自动校验后一次展示给用户。用户明确批准后调用 stage_approve_bundle，传入各阶段的 revision。也可使用 stage_approve 单独确认。修改上游后需重新提交下游。

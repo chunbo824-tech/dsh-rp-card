@@ -27,7 +27,7 @@ function safe(fn) {
   };
 }
 export function makeMcpServer() {
-  const server = new McpServer({ name: 'dsh-rp-card', version: '0.1.0' });
+  const server = new McpServer({ name: 'dsh-rp-card', version: '0.2.0' });
   registerImages(server);
   registerPlatform(server);
   const id = z.string().uuid();
