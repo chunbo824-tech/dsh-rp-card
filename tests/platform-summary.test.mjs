@@ -18,7 +18,8 @@ test('自动总结开启（E）：字段读得出来，enable_status=1 且带自
   assert.equal(card.ppt, 'x', 'prompt_pre 必须能读成 ppt');
   assert.equal(card.ptx, 'x');
   assert.equal(card.post_text, 'x');
-  assert.equal(card.opening_statement, '選擇一段开场白');
+  assert.equal(card.opening_statement, '', '按钮文案不能当成开场白正文');
+  assert.equal(meta.openingSelectorLabel, '選擇一段开场白');
   assert.equal(card.desc, '<div>x</div>');
   assert.equal(card.built_in_css, '/* x */');
   assert.equal(card.bg_img, 'https://catai.wiki/b92bac9e-55d7-4e2b-4c44-5f7ee5b3d200/bg', 'bgi 必须能读成桌面背景');
@@ -33,7 +34,8 @@ test('自动总结关闭（F）：enable_status=2、提示词为空，内容照�
   assert.equal(card.ppt, 'x', 'prompt_pre 必须能读成 ppt');
   assert.equal(card.ptx, 'x');
   assert.equal(card.post_text, 'x');
-  assert.equal(card.opening_statement, '選擇一段开场白');
+  assert.equal(card.opening_statement, '', '按钮文案不能当成开场白正文');
+  assert.equal(meta.openingSelectorLabel, '選擇一段开场白');
   assert.equal(card.desc, '<div>x</div>');
   assert.equal(card.built_in_css, '/* x */');
   assert.equal(card.bg_img, 'https://catai.wiki/b92bac9e-55d7-4e2b-4c44-5f7ee5b3d200/bg');

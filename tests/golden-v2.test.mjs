@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { toPlatform, V2_KEY_ORDER, LORE_ENTRY_KEYS } from '../lib/core.js';
+import { toPlatform, V2_KEY_ORDER, LORE_ENTRY_KEYS, OPENING_SELECTOR_DEFAULT } from '../lib/core.js';
 
 /**
  * 黄金快照：只锁「格式形状」，不锁「哪些字段有内容」。
@@ -49,6 +49,8 @@ checkShape('仅第一部分', onlyWriting);
 assert.equal(onlyWriting.pre_prompt, '主提示词');
 assert.equal(onlyWriting.desc, '');
 assert.equal(onlyWriting.built_in_css, '');
+assert.deepEqual(onlyWriting.sq, ['开场'], '开场白正文写到 sq 数组');
+assert.equal(onlyWriting.opening_statement, OPENING_SELECTOR_DEFAULT, 'opening_statement 只放按钮占位文案');
 
 // 2. 四部分都填好时的导出件：内容变了，形状必须不变
 const fullCard = {

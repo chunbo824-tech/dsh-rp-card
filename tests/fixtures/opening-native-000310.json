@@ -1,0 +1,59 @@
+{
+  "regex_replaces": [],
+  "pre_prompt": "",
+  "vp_mode": 0,
+  "desc": "",
+  "tags": [],
+  "ai_variable_json": "",
+  "shortcut_cmd": [],
+  "post_tx": "",
+  "sq": [
+    "OPEN-NATIVE-20261220-B：清晨的钟声响起。"
+  ],
+  "bg_img": "",
+  "ai_variable_text": "",
+  "bgmusic": {
+    "tracks": [],
+    "autoplay": true
+  },
+  "mod_permission": 4,
+  "cat": 0,
+  "ttl": "ZY3D4_1w",
+  "v_mode": 0,
+  "bg_mobile": "",
+  "default_sent_message_count": 6,
+  "preset_type": 1,
+  "preset_chats": [],
+  "ban_wd": [],
+  "sqaa": {
+    "enabled": true
+  },
+  "cover": null,
+  "cover_tiny": "",
+  "is_available_not_public": true,
+  "built_in_css": "",
+  "ref_id2": 1,
+  "extend": {
+    "ai_variable_enabled": false
+  },
+  "lore_bk": [],
+  "card_type": 1,
+  "locale": "zh-Hans",
+  "is_anonymous": false,
+  "sum_info": "",
+  "ai_variable_template": "",
+  "pre_tx": "",
+  "ost": "选择一段开场白",
+  "image_bk": [],
+  "sys_opt": false,
+  "dis_css_mod": false,
+  "ai_s_config": {
+    "big_prompt": "",
+    "model_config": {
+      "name": "",
+      "provider": ""
+    },
+    "small_prompt": "",
+    "enable_status": 2
+  }
+}

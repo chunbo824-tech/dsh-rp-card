@@ -170,3 +170,47 @@ test('子智能体模式：只读，没有聊天/结束接口，页面有选择'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('本地服务只接受回环 Host 与同源 Origin', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-'));
+  const oldDsh = process.env.RP_CARD_DSH_DIR;
+  const oldSite = process.env.RP_CARD_SITE_DIR;
+  process.env.RP_CARD_DSH_DIR = path.join(dir, 'dsh');
+  process.env.RP_CARD_SITE_DIR = path.join(dir, 'site');
+  let viewer;
+  try {
+    viewer = await startLocalTest({ out: dir, mode: 'local', backend: 'subagent' });
+    const origin = new URL(viewer.url).origin;
+    const body = JSON.stringify({ mode: 'local', backend: 'subagent' });
+
+    const rawStatus = (headers) => new Promise((resolve, reject) => {
+      const target = new URL(viewer.url + '/api/setup');
+      const req = http.request({
+        hostname: target.hostname,
+        port: target.port,
+        path: target.pathname,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), ...headers },
+      }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      });
+      req.on('error', reject);
+      req.end(body);
+    });
+
+    assert.equal(await rawStatus({ Host: 'evil.example' }), 403, '非回环 Host 必须拒绝（防 DNS rebinding）');
+    assert.equal(await rawStatus({ Host: `localhost:${new URL(viewer.url).port}` }), 200, 'localhost Host 应允许');
+    assert.equal(await rawStatus({ Origin: 'https://evil.example' }), 403, '跨源 Origin 必须拒绝');
+    assert.equal(await rawStatus({ Origin: 'http://127.0.0.1:1' }), 403, '不同端口的回环 Origin 也必须拒绝');
+    assert.equal(await rawStatus({ Origin: 'null' }), 403, 'Origin: null 必须拒绝');
+    assert.equal(await rawStatus({ Origin: origin }), 200, '同源 Origin 应允许');
+  } finally {
+    if (viewer) viewer.close();
+    if (oldDsh === undefined) delete process.env.RP_CARD_DSH_DIR;
+    else process.env.RP_CARD_DSH_DIR = oldDsh;
+    if (oldSite === undefined) delete process.env.RP_CARD_SITE_DIR;
+    else process.env.RP_CARD_SITE_DIR = oldSite;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

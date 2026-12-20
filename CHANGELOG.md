@@ -1,5 +1,17 @@
 # 更新记录
 
+## 1.8.5
+
+修复开场白导入导出字段，新增 Seedream 模型可选，并加强流程状态、异常输入与供应商网络请求的保护。
+
+- 开场白字段实测修正：平台「对话开场白」的正文保存在数组字段（`sq` / `suggest_q` / `sug_q` 等随机别名），`opening_statement` 等单值键是「选择一段开场白」按钮文案。插件内部仍以单个 `opening_statement` 字符串承载作者写的开场白，导出时改为写入 `sq` 数组并保留选择按钮占位文案。写入卡导入、上传卡读入与补丁、源格式导出、对账和字段库同步更新；原生导出件四组随机别名均可读正文，旧插件导出件仍可兼容读入并迁回正文数组，平台回导后已丢失正文的件不再把按钮文案误判为开场白。同步修订 `docs/1-写卡提示词.txt`、`docs/supplements/平台键名对照.md` 与 README。
+- Seedream 生图模型可选：新增 `lib/seedream-models.js`，统一维护火山方舟图片生成的 Doubao-Seedream-5.5、5.0-pro、5.0-flash（默认，保持原行为）、4.0 四个模型及各自请求默认参数。设置页新增「生图模型」下拉框，`image_asset` 的 `setup` / `generate` 支持 `seedream_model`，模型选择存入凭据文件 `RP_CARD_SEEDREAM_MODEL` 并可用同名环境变量覆盖；未指定尺寸时使用所选模型官方示例默认值 `2K`，资源清单记录实际模型与尺寸；README、SECURITY 与工具说明同步更新。模型需在火山方舟控制台已开通，调用失败仍原样上报给用户，不自动切换供应商或模型。
+- 流程状态防旧产物复用：交付时记录上游内容摘要；重新交付、上游失败或文件被改动后，基于旧上游的下游待验证产物也会失效，不能直接 PASS；PASS 与组装前再次核验上游摘要。升级前没有交付快照的旧状态保持兼容。
+- 异常输入不再中断校验：阶段 JSON 的 `ext` 缺失或为 `null`、`wb` 非数组或含非对象条目时，`lintStageJson` 返回对应 `STAGE` 诊断，不再抛 `TypeError`。
+- 网络与本地测试服务加固：Seedream、Recraft 的接口响应限制 1 MB，下载图片限制 20 MB，流式读取提前拦截超限；供应商返回的图片地址及每次重定向目标只接受 HTTPS，拒绝带用户名密码的地址；接口请求不跟随重定向，图片下载最多两次重定向且每一跳重新校验；本地测试页只接受回环 Host，带 `Origin` 时必须同源。
+- 新增测试 `tests/dependency-staleness.test.mjs`、`tests/input-guards.test.mjs`、`tests/network-limits.test.mjs`、`tests/opening-field-regression.test.mjs`、`tests/seedream-models.test.mjs` 及开场白回归夹具，并同步既有断言；共 62 个测试文件、244 项全量通过。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.8.4`。
+
 ## 1.8.4
 
 新增「平台导入与保存」「创作图库图像上传」规范与常用网址一次性设置：把成品导入风月高级创作并真正落盘，不再把“导入完成”当成“已保存”；把本地生图上传到创作图库并复制长期 URL 回填 HTML。

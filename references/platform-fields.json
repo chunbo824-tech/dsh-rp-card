@@ -1,7 +1,7 @@
 {
   "version": 1,
   "status": "authoritative-v1",
-  "updatedAt": "2026-11-24",
+  "updatedAt": "2026-12-21",
   "note": "权威字段库（单一来源，v1 定稿）。登记＝插件能理解这个键；映射＝v2 导出时写到对应 v2 键；aliases 是平台每次导出随机抽的同义键池。平台导出每次随机、v2 只是导入契约；新增观测必须同时更新本文件、lib/core.js 与测试。",
   "platformBehaviors": {
     "exportKeys": "每次导出独立随机抽一套同义键名（同卡三次键名均不同，值一致）",
@@ -12,7 +12,7 @@
     ],
     "autoSummary": "1=开启、2=关闭；平台会读 extras 里的 ai_summary_config/ai_s_config，v2 导入件已剔除并保持默认关闭",
     "images": "本地上传后导出为平台 CDN URL；封面/桌面/手机背景带 https://，CG image_url 不带协议头，音乐在 bg-music.catai.wiki",
-    "platformRewrite": "opening_statement 导入后被改写为「選擇一段开场白」（待确认是否平台默认行为）",
+    "opening": "2026-12-21 实测：网页“对话开场白”的正文保存在数组字段 sq（随机别名 sq / suggest_q / sug_q，历史池另含 sugg_ques / suggested_questions）；opening_statement / opening / greet_st / ost 等单值键是平台“选择一段开场白”按钮文案，不是开场白正文。插件旧版把正文写进 opening_statement 或 open_st，平台导入后正文未保留；原生导出件重导可显示正文。",
     "tags": "平台标签机械规定，导入标签可能不生效；插件只读不写"
   },
   "evidence": {
@@ -29,7 +29,13 @@
     "11-24": "作品-📜上古卷轴5：从⛓️奴漫城⛓️开始-20261124-155724.json",
     "09-53": "作品-📜上古卷轴5：从⛓️奴漫城⛓️开始-20261123-095314.json",
     "20-34": "作品-📜上古卷轴5：从⛓️奴漫城⛓️开始-20261123-203440.json",
-    "21-06": "能工智人.json（2026-11-24 21:06 平台导出）"
+    "21-06": "能工智人.json（2026-11-24 21:06 平台导出）",
+    "12-21-native-1": "开场白测试移交包/opening-test-data/作品-ZY3D4_1w-20261221-000310.json（原生输入 B 在 sq[0]，按钮文案在 ost）",
+    "12-21-native-2": "开场白测试移交包/opening-test-data/作品-ZY3D4_1w-20261221-000331.json（原生输入 B 在 sq[0]，按钮文案在 opening）",
+    "12-21-native-3": "开场白测试移交包/opening-test-data/作品-ZY3D4_1w-20261221-000352.json（原生输入 B 在 suggest_q[0]，按钮文案在 opening_statement）",
+    "12-21-native-4": "开场白测试移交包/opening-test-data/作品-ZY3D4_1w-20261221-000404.json（原生输入 B 在 sug_q[0]，按钮文案在 greet_st）",
+    "12-21-plugin-a": "开场白测试移交包/opening-test-data/8a1a4152-…export.json（旧插件把 A 写在 open_st，sq 为空）",
+    "12-21-import-roundtrip": "开场白测试移交包/opening-test-data/platform-import-export.json（旧插件件导入后导出：A 未保留，opening_statement 为按钮文案，开场白数组为空）"
   },
   "fields": [
     {
@@ -189,20 +195,19 @@
     },
     {
       "id": "opening_statement",
-      "label": "开场白",
-      "v2Key": "opening_statement",
-      "type": "string",
-      "default": "",
+      "label": "开场白正文（对话开场白选项列表）",
+      "v2Key": "sq",
+      "type": "array",
+      "default": [],
       "part": "writing",
       "authorable": true,
       "exportMode": "content",
       "aliases": [
-        "opening_statement",
-        "opening",
-        "greeting",
-        "greet_st",
-        "ost",
-        "open_st"
+        "sq",
+        "sugg_ques",
+        "sug_q",
+        "suggest_q",
+        "suggested_questions"
       ],
       "evidence": [
         "11-05",
@@ -214,9 +219,47 @@
         "D",
         "E",
         "F",
-        "G"
+        "G",
+        "12-21-native-1",
+        "12-21-native-2",
+        "12-21-native-3",
+        "12-21-native-4"
       ],
-      "semantics": "按卡型分流：平台字段或第二部分初始指令"
+      "semantics": "平台“对话开场白”的正文选项数组，每个元素是一段可显示的开场白。插件内部 authored 的 opening_statement 是单个字符串，导出时包装成 [开场白] 写入 v2 的 sq；读入时从 sq / suggest_q / sug_q 等数组别名取正文。opening_statement 这个键名本身在平台上属于下方的按钮文案字段，不是正文。"
+    },
+    {
+      "id": "opening_selector_label",
+      "label": "开场白选择按钮文案",
+      "v2Key": "opening_statement",
+      "type": "string",
+      "default": "选择一段开场白",
+      "part": null,
+      "authorable": false,
+      "exportMode": "readonly",
+      "aliases": [
+        "opening_statement",
+        "opening",
+        "greeting",
+        "greet_st",
+        "ost",
+        "open_st"
+      ],
+      "evidence": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "12-21-native-1",
+        "12-21-native-2",
+        "12-21-native-3",
+        "12-21-native-4",
+        "12-21-plugin-a",
+        "12-21-import-roundtrip"
+      ],
+      "semantics": "平台网页原生选择按钮的文案（简体“选择一段开场白”/繁体“選擇一段开场白”）。旧版插件误把它当开场白正文；v2 导出固定写占位文案，正文只写 sq。"
     },
     {
       "id": "wb",
@@ -952,35 +995,6 @@
       ],
       "exportMayOmit": true,
       "semantics": "群聊/预设对话；平台导出可能不带该字段（界面里仍在但导出为空），不能靠导出件恢复"
-    },
-    {
-      "id": "sq",
-      "label": "推荐问题列表",
-      "v2Key": "sq",
-      "type": "array",
-      "default": [],
-      "part": null,
-      "authorable": false,
-      "exportMode": "mapped",
-      "aliases": [
-        "sq",
-        "sugg_ques",
-        "sug_q",
-        "suggested_questions",
-        "suggest_q"
-      ],
-      "evidence": [
-        "11-05",
-        "11-10",
-        "A",
-        "B",
-        "C",
-        "D",
-        "E",
-        "F",
-        "G"
-      ],
-      "semantics": "推荐问题"
     },
     {
       "id": "suggest_q_after",

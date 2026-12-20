@@ -9,6 +9,7 @@
 | 数据 | 位置 | 说明 |
 |---|---|---|
 | 图像模型密钥（Seedream / Recraft） | `~/.dsh/.credentials.yaml` 的 `refs` 段 | 通过 DSH 凭据服务读写；写入前自动备份，保留其他插件的凭据 |
+| Seedream 模型选择 | 同文件的 `RP_CARD_SEEDREAM_MODEL` | 非密钥；只保存模型 ID，省略时用默认 `doubao-seedream-5-0-flash-260915` |
 | 是否接入图像模型 | 同文件的 `RP_CARD_IMAGE_MODE`（`keys` / `none`） | 选择「不接入」后不再弹设置卡 |
 | 常用平台网址 | `~/.dsh/rp-card-platform.json` | 仅保存用户确认的根地址、确认状态与更新时间，不含账号密码或验证码 |
 | 生成的作品产物 | 用户当前工作区 | `card.json`、`part-*.json`、`0X-*` 等；不写系统目录 |
@@ -22,6 +23,7 @@
 ```text
 IMAGE_GEN_PROVIDER_API_KEY   Seedream（火山方舟）
 RECRAFT_API_KEY             Recraft
+RP_CARD_SEEDREAM_MODEL      Seedream 模型 ID（可选）
 ```
 
 ## 网络请求

@@ -1,0 +1,59 @@
+{
+  "img_book": [],
+  "v_mode": 0,
+  "cover_sm": "",
+  "msc": {
+    "tracks": [],
+    "autoplay": true
+  },
+  "suggest_q_after": {
+    "enabled": true
+  },
+  "ai_variable_json": "",
+  "is_anonymous": false,
+  "def_msg_cnt": 6,
+  "regex_replaces": [],
+  "kind": 1,
+  "app_name": "ZY3D4_1w",
+  "sum_info": "",
+  "bicss": "",
+  "chk_tag": "",
+  "dcm": false,
+  "avail_np": true,
+  "preset_tp": 1,
+  "ext": {
+    "ai_variable_enabled": false
+  },
+  "suggest_q": [
+    "OPEN-NATIVE-20261220-B：清晨的钟声响起。"
+  ],
+  "tag_list": [],
+  "ai_variable_prompt": "",
+  "locale": "zh-Hans",
+  "ctg": 0,
+  "vp_mode": 0,
+  "summary_config": {
+    "big_prompt": "",
+    "model_config": {
+      "name": "",
+      "provider": ""
+    },
+    "small_prompt": "",
+    "enable_status": 2
+  },
+  "pre_text": "",
+  "desc": "",
+  "opening_statement": "选择一段开场白",
+  "short_cmds": [],
+  "wb": [],
+  "mobile_bg": "",
+  "bg_image": "",
+  "pre_pt": "",
+  "ref_id2": 1,
+  "posttxt": "",
+  "ban_wd": [],
+  "pchats": [],
+  "ai_variable_template": "",
+  "mod_perm": 4,
+  "cover": null
+}

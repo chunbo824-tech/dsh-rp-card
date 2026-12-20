@@ -596,7 +596,7 @@ function template(args) {
     } else if (st.pureCode) {
       extra.push('图像能力：用户已选择「不接入图像模型」，第二部分使用纯代码前端，不生成任何图像资产。');
     } else {
-      extra.push(`图像能力：密钥已就绪（Seedream ${st.seedream ? '✓' : '缺'}，Recraft ${st.recraft ? '✓' : '缺'}）。`);
+      extra.push(`图像能力：密钥已就绪（Seedream ${st.seedream ? '✓' : '缺'} · 模型 ${st.seedreamModelName}，Recraft ${st.recraft ? '✓' : '缺'}）。`);
     }
   }
   return [
@@ -1508,6 +1508,11 @@ export function apply(ctx) {
           action: { type: 'string', enum: ['setup', 'plan', 'record_search', 'approve_search', 'generate', 'fetch_svg', 'validate_svg', 'normalize', 'embed', 'list', 'set_status', 'set_url'] },
           mode: { type: 'string', enum: ['keys', 'none'], description: 'setup 时使用：keys＝接入图像模型（需至少一个密钥）；none＝不接入，第二部分改用纯代码前端，此后不再弹出设置卡' },
           seedream_key: { type: 'string', description: 'setup 时使用：Seedream（火山方舟）API Key，留空表示不修改' },
+          seedream_model: {
+            type: 'string',
+            enum: ['doubao-seedream-5-5-261028', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-5-0-flash-260915', 'doubao-seedream-4-0-20260415'],
+            description: 'setup/generate 时可选：Seedream 生图模型。默认 doubao-seedream-5-0-flash-260915；也可在设置 → 插件 → 图像能力里下拉选择',
+          },
           recraft_key: { type: 'string', description: 'setup 时使用：Recraft API Key，留空表示不修改' },
           out: { type: 'string', description: '作品目录；省略＝当前会话工作区' },
           path: { type: 'string', description: 'normalize 时使用：要按真实格式改名或校正的图片路径' },
@@ -1517,7 +1522,7 @@ export function apply(ctx) {
           name: { type: 'string', description: '给玩家看的图片名（上传清单用）；不填则用 purpose/id 兜底' },
           placement: { type: 'string', description: '由 agent 填写：这张图在 HTML 里的具体位置与作用（区块/选择器/图层/交互用途）' },
           prompt: { type: 'string', description: '图像提示词（由 image-prompt-designer 产出）' },
-          size: { type: 'string', description: '尺寸，默认 1024x1024' },
+          size: { type: 'string', description: '尺寸；不传时用所选 Seedream 模型官方示例默认尺寸 2K（也可传 1K/1.5K/2K/4K 或 宽x高）' },
           asset_id: { type: 'string', description: '资源 id；省略则自动编号' },
           search_results: { type: 'array', description: 'record_search 的候选：[{url,title,note}]' },
           url: { type: 'string', description: 'approve_search / set_url 使用的 http(s) 地址' },
@@ -2039,7 +2044,7 @@ export function apply(ctx) {
         '',
         '## 图像能力设置（第二部分开始前必经）',
         '第二部分通常需要图像能力。进入第二部分前先调用 `image_asset`（action=plan）；返回 `needSetup: true` 时，**先让用户完成设置卡**，不要直接开始写 profile。',
-        '设置卡由 `image_asset`（action=setup）触发并在对话里渲染：用户只填两件事——Seedream（火山方舟）API Key、Recraft API Key；供应商地址、模型、参数都已内置，不要向用户询问这些。',
+        '设置卡由 `image_asset`（action=setup）触发并在对话里渲染：用户填写 Seedream（火山方舟）API Key、Recraft API Key，并可在 Seedream 下拉框选择生图模型（默认 Doubao-Seedream-5.0-flash）；供应商地址、可用模型与参数都已内置，不要向用户询问这些。',
         '- 至少填一个密钥即可继续：位图需要 Seedream，矢量（图标/装饰/透明立绘）需要 Recraft。',
         '- 用户可以选择「不接入图像模型」：此后不再弹设置卡，第二部分改用纯代码前端（CSS / inline SVG / 布局），不生成任何图像资产，也不留图片占位；交付说明里写明这一点。',
         '- 用户明确说要重新接入时，调用 `image_asset`（action=setup, mode=keys）。',

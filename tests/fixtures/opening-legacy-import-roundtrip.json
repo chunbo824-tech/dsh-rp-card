@@ -1,0 +1,72 @@
+{
+  "chk_tag": "",
+  "opening_statement": "选择一段开场白",
+  "ai_variable_tmpl": "",
+  "summary_config": {
+    "big_prompt": "",
+    "model_config": {
+      "name": "",
+      "provider": ""
+    },
+    "small_prompt": "",
+    "enable_status": 2
+  },
+  "categ": 0,
+  "sum_info": "",
+  "sug_q_aa": {
+    "enabled": true
+  },
+  "title": "开场白字段测试-导入",
+  "potx": "玩家输入已结束。\n保持测试记录。",
+  "extend": {
+    "ai_variable_enabled": false
+  },
+  "ai_variable_text": "",
+  "world_bk": [
+    {
+      "group": "测试",
+      "match_type": 2,
+      "key": "_or_测试室",
+      "key_region": 6,
+      "value_type": 0,
+      "value": "测试室用于记录字段。",
+      "value_configs": [],
+      "value_region": 1,
+      "sort": 0,
+      "depth": 0,
+      "probability": 100,
+      "enable": true
+    }
+  ],
+  "cover_img": null,
+  "prompt_pre": "这是字段测试，仅核对开场白的导入与保存。\n【时间地点】\n时间：测试时刻\n地点：测试室\n【角色信息】\n记录测试状态。\n【记忆区】\n记录测试结果。\n【行动建议】\n继续核对字段。",
+  "ptx": "玩家输入：",
+  "ban_wd": [],
+  "img_book": [],
+  "built_in_css": ".test { color: inherit; }",
+  "bg_image": "",
+  "vp_mode": 0,
+  "language": "zh-Hans",
+  "is_anonymous": false,
+  "ianp": true,
+  "tmp_val": "default",
+  "descr": "<html><body>开场白字段测试</body></html>",
+  "ps_chats": [],
+  "tag_list": [],
+  "dsmc": 6,
+  "suggested_questions": [],
+  "mperm": 4,
+  "disable_css_mod": false,
+  "bg_m": "",
+  "music": {
+    "tracks": [],
+    "autoplay": true
+  },
+  "cvr_tiny": "",
+  "ai_v_json": "",
+  "type": 1,
+  "rrep": [],
+  "ui_flag": [],
+  "shortcut_cmd": [],
+  "pst_type": 1
+}

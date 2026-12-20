@@ -238,6 +238,7 @@ test('平台随机设置键映射到 v2 并保留值', () => {
   assert.equal(p.def_msg_cnt, 8);
   assert.equal(p.cvr, raw.cover_img);
   assert.deepEqual(p.sq, ['q']);
+  assert.equal(c.opening_statement, 'q', 'sugg_ques 是开场白正文数组的别名，不是设置键');
   assert.deepEqual(p.shortcut_commands, ['/a']);
   assert.deepEqual(p.ps_chats, raw.pchats);
 });
@@ -469,7 +470,8 @@ test('随机键名组合的导出件：托管字段换成优化版，设置键�
   assert.equal(built.platform.name, '新卡');
   assert.equal(built.platform.ptx, 'ptx');
   assert.equal(built.platform.post_text, 'post');
-  assert.equal(built.platform.opening_statement, 'hi');
+  assert.match(built.platform.opening_statement, /选择|選擇/, 'greet_st 是按钮文案键，不是正文；旧件非占位正文应搬到 sq');
+  assert.deepEqual(built.platform.sq, ['hi'], '旧件写在 greet_st 里的正文兼容迁到 sq');
   assert.equal(built.platform.built_in_css, '.a{}');
   assert.equal(built.platform.ai_variable_tmpl, 'tpl');
   assert.equal(built.platform.bg_img, 'https://example.com/legacy.png');
@@ -492,10 +494,12 @@ test('随机键名组合：简介归一 sum_info，标签不搬运，其余原�
   };
   const { card: c } = normalizeReviewCard(raw);
   const built = buildPlatformExport(raw, c);
+  assert.equal(c.opening_statement, '问题', 'suggested_questions 是开场白正文数组的同义键');
+  assert.deepEqual(built.platform.sq, ['问题'], '正文迁到 v2 的 sq 数组');
   assert.equal(built.platform.sum_info, '简介正文', '简介同义键归一到 sum_info');
   assert.deepEqual(built.platform.labels, [], '标签不搬运（平台机械规定，插件不写标签）');
   assert.deepEqual(built.platform.tags, raw.tags, '标签原样保留');
-  assert.deepEqual(built.extras.sort(), ['suggested_questions', 'suggested_questions_after_answer', 'tags'].sort());
+  assert.deepEqual(built.extras.sort(), ['suggested_questions_after_answer', 'tags'].sort());
 });
 
 test('source 导出沿用原字段名，未映射键原样保留', () => {

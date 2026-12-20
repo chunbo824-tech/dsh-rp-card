@@ -1,0 +1,61 @@
+{
+  "pre_text": "",
+  "ps_type": 1,
+  "ai_variable_prompt": "",
+  "builtInCss": "",
+  "opening": "选择一段开场白",
+  "title": "ZY3D4_1w",
+  "dcm": false,
+  "ban_wd": [],
+  "posttxt": "",
+  "tmp_val": "default",
+  "extend": {
+    "ai_variable_enabled": false
+  },
+  "back_img": "",
+  "cover_sm": "",
+  "description": "",
+  "ai_variable_json": "",
+  "mod_pm": 4,
+  "music": {
+    "tracks": [],
+    "autoplay": true
+  },
+  "cover": null,
+  "ai_s_config": {
+    "big_prompt": "",
+    "model_config": {
+      "name": "",
+      "provider": ""
+    },
+    "small_prompt": "",
+    "enable_status": 2
+  },
+  "ai_variable_template": "",
+  "locale": "zh-Hans",
+  "sum_info": "",
+  "scmd": [],
+  "ext_cfg": {
+    "enabled": true
+  },
+  "avail_not_pub": true,
+  "suggested_questions_after_answer": {
+    "enabled": true
+  },
+  "def_sent_cnt": 6,
+  "cate": 0,
+  "pre_pt": "",
+  "cg_bk": [],
+  "ref_id2": 1,
+  "tags": [],
+  "anonymous": false,
+  "sq": [
+    "OPEN-NATIVE-20261220-B：清晨的钟声响起。"
+  ],
+  "card_type": 1,
+  "vis_pf": 0,
+  "wbook": [],
+  "preset_chats": [],
+  "bg_mb": "",
+  "re_replaces": []
+}

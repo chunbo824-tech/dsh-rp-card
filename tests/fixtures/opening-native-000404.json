@@ -1,0 +1,59 @@
+{
+  "ref_id2": 1,
+  "category": 0,
+  "bw": [],
+  "cover_img": null,
+  "cover_tiny": "",
+  "ai_summary_config": {
+    "big_prompt": "",
+    "model_config": {
+      "name": "",
+      "provider": ""
+    },
+    "small_prompt": "",
+    "enable_status": 2
+  },
+  "bg_mobile": "",
+  "ianp": true,
+  "sqaa": {
+    "enabled": true
+  },
+  "sug_q": [
+    "OPEN-NATIVE-20261220-B：清晨的钟声响起。"
+  ],
+  "abs_txt": "",
+  "bgimg": "",
+  "scmd": [],
+  "vp_mode": 0,
+  "mod_perm": 4,
+  "ptx": "",
+  "ptype": 1,
+  "ai_v_template": "",
+  "labels": [],
+  "description": "",
+  "greet_st": "选择一段开场白",
+  "regex_replaces": [],
+  "default_msg_count": 6,
+  "v_mode": 0,
+  "preset_chats": [],
+  "ext": {
+    "ai_variable_enabled": false
+  },
+  "ai_v_json": "",
+  "knd": 1,
+  "title": "ZY3D4_1w",
+  "posttxt": "",
+  "ai_variable_prompt": "",
+  "music": {
+    "tracks": [],
+    "autoplay": true
+  },
+  "lore_bk": [],
+  "pre_prompt": "",
+  "inner_css": "",
+  "disable_cssmod": false,
+  "tmp_val": "default",
+  "is_anonymous": false,
+  "lng": "zh-Hans",
+  "cgb": []
+}

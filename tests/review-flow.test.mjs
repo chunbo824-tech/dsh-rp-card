@@ -91,6 +91,8 @@ test('完整流程：ingest → audit → plan → apply → export，平台设�
   assert.deepEqual(Object.keys(platform), V2_KEY_ORDER);
   assert.equal(platform.name, '上传测试卡');
   assert.equal(platform.ptx, '【当前状态】\n地点：X\n玩家：X');
+  assert.deepEqual(platform.sq, ['开场'], '开场白正文导出到 sq 数组');
+  assert.match(platform.opening_statement, /选择|選擇/, 'opening_statement 保持平台按钮占位文案，不写正文');
   assert.deepEqual(platform.labels, ['末日', '生存']);
   assert.deepEqual(platform.msc, { tracks: ['a.mp3'], autoplay: false });
   assert.equal(platform.def_msg_cnt, 9);
@@ -421,4 +423,3 @@ test('用户原文保护：会压缩原文的补丁默认拒收，确认后才�
   assert.equal(grow.phase, 'applied', '只增加内容不需要确认');
   assert.equal(grow.playerEdit.confirmed, false);
 });
-

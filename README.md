@@ -71,7 +71,7 @@ dsh plugin --profile desktop add /绝对路径/dsh-rp-card
 
 | 部分 | 产出 | 平台字段 | 说明 |
 |---|---|---|---|
-| 1 写卡正文 | `01-writing.md`、`part-1-writing.json` | `name` `pre_prompt` `ptx` `post_text` `opening_statement` `lore_bk` | 主提示词、前置词、后置词、世界书 |
+| 1 写卡正文 | `01-writing.md`、`part-1-writing.json` | `name` `pre_prompt` `ptx` `post_text` `sq`（开场白正文数组） `opening_statement`（按钮文案占位） `lore_bk` | 主提示词、前置词、后置词、开场白、世界书 |
 | 2 初始化档案页 | `02-profile.html`、`part-2-description.json` | `desc` | 玩家填资料、生成开场文本的单文件页面 |
 | 3 聊天页 | `03-chat.css`、`part-3-chat.json` | `built_in_css` `rgx_rep` | 消息样式与正则替换 |
 | 4 变量面板（可选） | `04-variables.md`、`part-4-variable.json` | `ai_variable_tmpl` `ai_v_prompt` `ai_v_json` `extend` | 地图、商店、状态卡等 |
@@ -145,14 +145,15 @@ dsh plugin --profile desktop add /绝对路径/dsh-rp-card
 
 ## 图像能力（第二部分）
 
-第二部分通常需要图像资源。插件只让你填 API Key，供应商地址、模型与参数都内置：
+第二部分通常需要图像资源。插件只让你填 API Key，并在设置页选择 Seedream 模型；供应商地址与请求参数内置：
 
 | 供应商 | 用途 | 获取地址 |
 |---|---|---|
-| Seedream 5.0 flash（火山方舟，豆包同源） | 背景图、地图、场景插画、带环境的人物图 | https://console.volcengine.com/ark/region:cn-beijing/overview |
+| Seedream（火山方舟，豆包同源） | 背景图、地图、场景插画、带环境的人物图 | https://console.volcengine.com/ark/region:cn-beijing/overview |
 | recraft V4.1 | 图标、装饰、需要透明背景的人物立绘 | https://www.recraft.ai/docs/api-reference/getting-started |
 
 - 没有密钥时，进入第二部分会弹出设置窗口（也可以从「设置 → 插件 → 图像能力」打开）。
+- 「设置 → 插件 → 图像能力 → Seedream 生图模型」下拉框列出火山方舟模型广场的全部 4 个图片生成模型：Doubao-Seedream-5.5、5.0-pro、5.0-flash（默认）、4.0。模型必须在火山方舟控制台已开通；未开通的模型调用时会返回 `ModelNotOpen`，请先在控制台开通对应模型。
 - 只填一个也能开始，缺的那类会自动跳过。
 - 调用图像模型需要在对应服务商充值余额。
 - 不想额外花钱，可以选「不接入图像模型（纯代码实现）」：之后不再弹窗，前端全部用 CSS / 内联 SVG / 布局完成，插件不会再尝试调用接口。
@@ -165,6 +166,8 @@ dsh plugin --profile desktop add /绝对路径/dsh-rp-card
 IMAGE_GEN_PROVIDER_API_KEY
 RECRAFT_API_KEY
 ```
+
+Seedream 模型选择保存在同一凭据文件的 `RP_CARD_SEEDREAM_MODEL`（非密钥，可省略，默认 `doubao-seedream-5-0-flash-260915`），也可用同名环境变量覆盖。可用模型 ID：`doubao-seedream-5-5-261028`、`doubao-seedream-5-0-pro-260628`、`doubao-seedream-5-0-flash-260915`、`doubao-seedream-4-0-20260415`。
 
 ---
 

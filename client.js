@@ -19,6 +19,25 @@ window.__ModuleLoader__.load({
       seedream: 'IMAGE_GEN_PROVIDER_API_KEY',
       recraft: 'RECRAFT_API_KEY',
       mode: 'RP_CARD_IMAGE_MODE',
+      seedreamModel: 'RP_CARD_SEEDREAM_MODEL',
+    }
+
+    // 与控制台模型广场「图片生成」的 4 个模型及插件 lib/seedream-models.js 保持一致。
+    const SEEDREAM_MODELS = [
+      { id: 'doubao-seedream-5-5-261028', label: 'Doubao-Seedream-5.5', badge: '最新旗舰', description: '编辑更稳、成图更真，支持透明背景与可编辑文字图层' },
+      { id: 'doubao-seedream-5-0-pro-260628', label: 'Doubao-Seedream-5.0-pro', badge: '专业版', description: '精准图像编辑，解锁图层自由' },
+      { id: 'doubao-seedream-5-0-flash-260915', label: 'Doubao-Seedream-5.0-flash', badge: '默认 · 快速', description: '快速图像创作，精准编辑，图层拆分与透明背景' },
+      { id: 'doubao-seedream-4-0-20260415', label: 'Doubao-Seedream-4.0', badge: '经典 · 4K', description: '4K 超高清直出，超强主体一致性' },
+    ]
+    const DEFAULT_SEEDREAM_MODEL = 'doubao-seedream-5-0-flash-260915'
+    const SEEDREAM_MODEL_STORAGE_KEY = 'rp-card-seedream-model'
+
+    function readStoredSeedreamModel() {
+      try {
+        const saved = window.localStorage.getItem(SEEDREAM_MODEL_STORAGE_KEY)
+        if (SEEDREAM_MODELS.some((m) => m.id === saved)) return saved
+      } catch { /* 无本地存储时用默认 */ }
+      return DEFAULT_SEEDREAM_MODEL
     }
 
     const LINKS = {
@@ -26,7 +45,7 @@ window.__ModuleLoader__.load({
       recraft: 'https://www.recraft.ai/docs/api-reference/getting-started',
     }
 
-    const INTRO = '当前已进入前端设计，由于deepseek模型无图像生成能力，推荐接入图像生成模型。图像模型预留默认Seedream5.0flash（豆包生图同源）与recraftV4.1接口。如选择默认接口，只需填写 API Key。供应商地址、模型与参数都已内置，不需要填写。调用图像模型需要在模型提供商充值余额。如不希望额外花费，可选择纯代码实现。'
+    const INTRO = '当前已进入前端设计，由于deepseek模型无图像生成能力，推荐接入图像生成模型。位图使用火山方舟 Seedream（豆包生图同源，可在下方选择具体模型，默认 Seedream 5.0 flash），矢量使用 Recraft V4.1。只需填写 API Key 并选择模型。供应商地址、模型与参数都已内置，不需要填写。调用图像模型需要在模型提供商充值余额。如不希望额外花费，可选择纯代码实现。'
 
     const css = {
       backdrop: {
@@ -64,6 +83,18 @@ window.__ModuleLoader__.load({
         color: 'var(--dsw-alias-label-primary, #1a1a1a)',
         padding: '0 11px', font: 'inherit', fontSize: 13,
       },
+      select: {
+        boxSizing: 'border-box', width: '100%', height: 36, borderRadius: 9,
+        border: '1px solid var(--dsw-alias-border-secondary, #d0d0d0)',
+        // 原生下拉在暗色主题下容易继承浅色文字：固定白底黑字，不跟随主题变量。
+        background: '#ffffff',
+        color: '#111111',
+        colorScheme: 'light',
+        padding: '0 9px', font: 'inherit', fontSize: 13, cursor: 'pointer',
+      },
+      option: { background: '#ffffff', color: '#111111' },
+      field: { display: 'flex', flexDirection: 'column', gap: 4 },
+      fieldLabel: { fontSize: 12, color: 'var(--dsw-alias-label-secondary, #7a7a7a)' },
       actions: { display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6 },
       // 主按钮：固定白底黑字，不受主题变量影响
       primary: {
@@ -89,7 +120,7 @@ window.__ModuleLoader__.load({
     }
 
     function Row(props) {
-      const { name, hint, link, configured, value, onChange } = props
+      const { name, hint, link, configured, value, onChange, children } = props
       return React.createElement('div', { style: css.row },
         React.createElement('div', { style: css.rowHead },
           React.createElement('span', { style: css.label }, name),
@@ -98,6 +129,7 @@ window.__ModuleLoader__.load({
           }, configured ? '● 已配置' : '○ 未配置'),
         ),
         React.createElement('span', { style: css.hint }, hint),
+        children || null,
         React.createElement('a', { style: css.link, href: link, target: '_blank', rel: 'noreferrer' }, '获取 API Key →'),
         React.createElement('input', {
           style: css.input, type: 'password', autoComplete: 'off', spellCheck: false, value,
@@ -113,6 +145,7 @@ window.__ModuleLoader__.load({
       const [state, setState] = React.useState({ seedream: false, recraft: false, pureCode: false })
       const [seedream, setSeedream] = React.useState('')
       const [recraft, setRecraft] = React.useState('')
+      const [seedreamModel, setSeedreamModel] = React.useState(readStoredSeedreamModel)
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState('')
       const [done, setDone] = React.useState('')
@@ -120,13 +153,18 @@ window.__ModuleLoader__.load({
       const refresh = React.useCallback(async () => {
         if (!credentials) return
         try {
-          const res = await credentials.describe([ENV.seedream, ENV.recraft, ENV.mode])
+          const res = await credentials.describe([ENV.seedream, ENV.recraft, ENV.mode, ENV.seedreamModel])
           const value = (res && res.ok && res.value) || {}
+          const modelConfigured = Boolean(value[ENV.seedreamModel] && value[ENV.seedreamModel].configured === true)
           setState({
             seedream: Boolean(value[ENV.seedream] && value[ENV.seedream].configured === true),
             recraft: Boolean(value[ENV.recraft] && value[ENV.recraft].configured === true),
             pureCode: Boolean(value[ENV.mode] && value[ENV.mode].configured === true),
           })
+          if (!modelConfigured) {
+            setSeedreamModel(DEFAULT_SEEDREAM_MODEL)
+            try { window.localStorage.removeItem(SEEDREAM_MODEL_STORAGE_KEY) } catch { /* 忽略 */ }
+          }
         } catch (e) {
           setError(e && e.message ? e.message : '读取密钥状态失败')
         }
@@ -152,6 +190,8 @@ window.__ModuleLoader__.load({
         if (!hasInput && !hasExisting) throw new Error('至少填写一个密钥')
         if (seedream.trim()) await credentials.set(ENV.seedream, seedream.trim())
         if (recraft.trim()) await credentials.set(ENV.recraft, recraft.trim())
+        await credentials.set(ENV.seedreamModel, seedreamModel)
+        try { window.localStorage.setItem(SEEDREAM_MODEL_STORAGE_KEY, seedreamModel) } catch { /* 忽略 */ }
         await credentials.set(ENV.mode, 'keys')
         setSeedream(''); setRecraft('')
       }, '密钥已保存。', true)
@@ -167,9 +207,18 @@ window.__ModuleLoader__.load({
       return React.createElement('div', { style: css.page },
         React.createElement('p', { style: css.desc }, INTRO),
         React.createElement(Row, {
-          name: 'Seedream5.0flash（火山方舟 · 豆包同源）', hint: '位图：背景图 / 地图 / 场景插画 / 带环境的人物图',
+          name: 'Seedream（火山方舟 · 豆包同源）', hint: '位图：背景图 / 地图 / 场景插画 / 带环境的人物图',
           link: LINKS.seedream, configured: state.seedream, value: seedream, onChange: setSeedream,
-        }),
+        },
+          React.createElement('label', { style: css.field },
+            React.createElement('span', { style: css.fieldLabel }, '生图模型'),
+            React.createElement('select', {
+              style: css.select, value: seedreamModel, disabled: busy, 'aria-label': 'Seedream 生图模型',
+              onChange: (e) => setSeedreamModel(e.target.value),
+            }, SEEDREAM_MODELS.map((m) => React.createElement('option', { key: m.id, value: m.id, style: css.option }, `${m.label}（${m.badge}）`))),
+            React.createElement('span', { style: css.hint }, (SEEDREAM_MODELS.find((m) => m.id === seedreamModel) || SEEDREAM_MODELS[0]).description),
+          ),
+        ),
         React.createElement(Row, {
           name: 'recraftV4.1（Recraft）', hint: '矢量：图标 / 装饰 / 需要透明背景的人物立绘',
           link: LINKS.recraft, configured: state.recraft, value: recraft, onChange: setRecraft,

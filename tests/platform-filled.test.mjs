@@ -15,7 +15,9 @@ test('填满后的平台导出（D）：第一部分字段全部读得出来', (
   assert.equal(card.ppt, 'x');
   assert.equal(card.ptx, 'x', 'pre_tx 必须能读成 ptx');
   assert.equal(card.post_text, 'x');
-  assert.equal(card.opening_statement, '選擇一段开场白');
+  assert.equal(card.opening_statement, '', '按钮文案不是开场白正文；这份导出未填写对话开场白');
+  assert.deepEqual(card.opening_statements, []);
+  assert.equal(meta.openingSelectorLabel, '選擇一段开场白', '按钮文案单独记在元信息里');
   assert.equal(card.wb.length, 1);
   assert.equal(card.wb[0].key, '_or_x');
   assert.equal(card.desc, '<div>x</div>');

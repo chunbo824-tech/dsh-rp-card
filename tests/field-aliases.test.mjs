@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FIELD_ALIASES, PLATFORM_KEY_ALIASES, pickField } from '../lib/core.js';
+import { FIELD_ALIASES, PLATFORM_KEY_ALIASES, pickField, readOpeningStatements } from '../lib/core.js';
 import { normalizeReviewCard, detectCardFormat, parseCardJson, buildPlatformExport } from '../lib/review.js';
 
 /** fengyue.ai 平台随机键名组合之一的最小样本。 */
@@ -14,6 +14,7 @@ const SAMPLE = {
   rrep: [{ scope: 1, is_enable: true, match_regex: 'a', replace_text: 'b' }],
   world_bk: [{ group: '测试', key: '_or_钥匙', value: '条目正文', enable: true }],
   built_in_css: '.x{color:red}',
+  sq: ['真实开场白正文'],
   ost: '选择一段开场白',
   ai_variable_json: '{}',
   ai_variable_tmpl: '模板',
@@ -46,7 +47,8 @@ test('现行导出件：六个内容字段都能按别名读到', () => {
   assert.equal(pickField(SAMPLE, 'ptx'), '前置词正文');
   assert.equal(pickField(SAMPLE, 'post_text'), '后置词正文');
   assert.equal(pickField(SAMPLE, 'desc'), '<div>档案页</div>');
-  assert.equal(pickField(SAMPLE, 'opening_statement'), '选择一段开场白');
+  assert.deepEqual(readOpeningStatements(SAMPLE).items, ['真实开场白正文']);
+  assert.equal(pickField(SAMPLE, 'opening_selector_label'), '选择一段开场白');
   assert.equal(pickField(SAMPLE, 'rgx_rep').length, 1);
   assert.equal(pickField(SAMPLE, 'wb').length, 1);
 });
@@ -58,7 +60,8 @@ test('现行导出件：归一后各字段不再为空', () => {
   assert.equal(card.ptx, '前置词正文');
   assert.equal(card.post_text, '后置词正文');
   assert.equal(card.desc, '<div>档案页</div>');
-  assert.equal(card.opening_statement, '选择一段开场白');
+  assert.equal(card.opening_statement, '真实开场白正文');
+  assert.deepEqual(card.opening_statements, ['真实开场白正文']);
   assert.equal(card.built_in_css, '.x{color:red}');
   assert.equal(card.wb.length, 1);
   assert.equal(card.rgx_rep.length, 1);

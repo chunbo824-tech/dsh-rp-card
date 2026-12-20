@@ -101,19 +101,19 @@ const card3 = JSON.parse(fs.readFileSync(path.join(out, 'card.json'), 'utf8'));
 assert.equal(card3.built_in_css, '.x{color:red}');
 assert.equal(card3.desc, '<!DOCTYPE html><html></html>');
 
-// 3. 重交付较早部分后，依赖它的 PASS 变 stale，不能继续并入（待验证的 chat 仍并入）
+// 3. 重交付较早部分后，依赖它的已 PASS 与待验证部分都变 stale，不能继续并入
 run(`deliver --part writing --file "${writeStage('s1b.json', writingStage)}"`);
 const card4 = JSON.parse(fs.readFileSync(path.join(out, 'card.json'), 'utf8'));
 assert.equal(card4.desc, '', 'stale 的 profile 不应并入');
-assert.equal(card4.built_in_css, '.x{color:red}', '仍待验证的 chat 应继续并入');
+assert.equal(card4.built_in_css, '', '基于旧上游交付、仍待验证的 chat 也应失效，不应并入');
 state = JSON.parse(fs.readFileSync(path.join(out, '.card-build', 'state.json'), 'utf8'));
-assert.deepEqual(state.merged.parts, ['writing', 'chat']);
-assert.deepEqual(state.merged.stale, ['profile']);
+assert.deepEqual(state.merged.parts, ['writing']);
+assert.deepEqual(state.merged.stale, ['profile', 'chat']);
 
 // 4. merge 动作可手动重出，并报告缺失/过期
 const merged = JSON.parse(run(`merge --out "${out}"`));
 assert.equal(merged.file, 'card.json');
-assert.deepEqual(merged.parts, ['writing', 'chat']);
+assert.deepEqual(merged.parts, ['writing']);
 assert.ok(merged.notes.join('\n').includes('已过期未并入'));
 
 // 5. 未全部 PASS 时 assemble 仍拒绝
