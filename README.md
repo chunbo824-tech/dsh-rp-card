@@ -1,6 +1,6 @@
 # dsh-rp-card MCP for Codex
 
-上游发布触发、DSH 桥接派单和 Codex UI 本地安装见 [同步与插件安装](docs/同步与插件安装.md)。
+用户安装见 [Codex 插件安装](docs/同步与插件安装.md)。维护者操作见 [同步与发布流程](docs/维护者同步流程.md)。
 
 ## 阶段审核与开场
 
@@ -14,12 +14,7 @@ writing 的 opening_mode 可选 direct、initializer、fallback。默认 direct�
 
 ## Windows 安装
 
-安装 Node.js 22 或更新版本。在 PowerShell 中执行
-
-    Set-Location -LiteralPath 'C:\path\to\dsh-rp-card-codex'
-    npm.cmd ci
-
-将 codex-config.example.toml 中的条目合并到用户的 Codex config.toml。已有同名条目时先核对。重新启动 Codex 后加载 MCP 服务。配置位置通常为用户目录下的 .codex/config.toml。使用其他安装路径时同步修改 args。
+按 [Codex 插件安装](docs/同步与插件安装.md) 安装本地插件。该指南也包含直接配置 MCP 的方法。
 
 本项目的 .agents/skills/fengyue-platform 可在受信任的项目中使用。若在其他项目工作，可将该技能目录复制到目标项目的 .agents/skills 下。平台操作需要当前 Codex 会话具备浏览器或 Computer Use 工具及相应权限。
 
