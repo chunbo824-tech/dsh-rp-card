@@ -31,4 +31,12 @@ assert.ok(coversViewer, 'files 必须包含 viewer/**，否则本地 viewer 在 
 assert.ok(fs.existsSync(path.join(root, 'viewer/index.html')), 'viewer/index.html 应存在');
 assert.ok(fs.existsSync(path.join(root, 'viewer/app.js')), 'viewer/app.js 应存在');
 
+// 6. package.json 里发布的 scripts 入口必须真的有对应文件并被打包
+if (pkg.scripts && pkg.scripts['preflight:host']) {
+  const coversPreflight = pkg.files.some((f) => f === 'scripts/host-preflight.mjs' || f === 'scripts/**' || f === 'scripts');
+  assert.ok(coversPreflight, 'files 必须包含 scripts/host-preflight.mjs，否则安装后 npm run preflight:host 找不到文件');
+  assert.ok(fs.existsSync(path.join(root, 'scripts/host-preflight.mjs')), 'scripts/host-preflight.mjs 应存在');
+  assert.equal(typeof pkg.engines?.dsh, 'string', '兼容性预检依赖 package.json 的 engines.dsh 声明');
+}
+
 console.log('package files tests passed');

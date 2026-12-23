@@ -1098,43 +1098,67 @@ function exportPart(args) {
 
 const TOOL_ACTIONS = ['start', 'propose', 'approve-design', 'status', 'template', 'deliver', 'export', 'merge', 'pass', 'fail', 'pause', 'resume', 'assemble', 'reconcile', 'baseline', 'restore', 'semantic-pack', 'semantic-collect', 'semantic-status'];
 
+/** 宿主日志不可用（例如极简测试夹具）时不影响注册结果。 */
+function logHost(ctx, level, message) {
+  try {
+    const logger = typeof ctx.logger === 'function' ? ctx.logger('dsh-rp-card') : ctx.logger;
+    if (logger && typeof logger[level] === 'function') logger[level](message);
+  } catch {
+    // 日志失败不能反过来打断插件加载。
+  }
+}
+
+/** 同一插件实例只提示一次“某服务尚未就绪”。 */
+const waitingLogged = new WeakMap();
+
+function noteWaiting(ctx, name) {
+  try {
+    let names = waitingLogged.get(ctx);
+    if (!names) waitingLogged.set(ctx, (names = new Set()));
+    if (names.has(name)) return;
+    names.add(name);
+  } catch {
+    // ctx 不能作为 WeakMap 键时退化为不记状态，日志仍会发出。
+  }
+  logHost(ctx, 'info', `[rp-card-plugin] 服务 "${name}" 尚未就绪，已延迟注册；服务出现后自动启用对应能力。`);
+}
+
 /**
- * 取服务并注册。服务已就绪时直接注册；尚未就绪时退回 ctx.inject。
- * 注册异常一律向上抛出，让宿主报告“entry did not activate”，避免静默失败。
+ * 取服务并注册。服务已就绪时直接注册；尚未就绪时退回 ctx.inject 等待。
+ * 某项能力注册失败只停用该项并写宿主警告日志，其余能力继续注册；
+ * 避免宿主 API 局部变化让整个插件激活失败。
  */
 function bindService(ctx, name, register) {
-  const fail = (e) => {
-    throw new Error(`[rp-card-plugin] 注册 ${name} 失败：${e && e.message ? e.message : e}`);
+  const warnFailure = (e) => {
+    const detail = e && e.message ? e.message : String(e);
+    logHost(ctx, 'warn', `[rp-card-plugin] 服务 "${name}" 注册失败，已停用对应能力并继续加载其余功能：${detail}`);
+  };
+  const runRegister = (targetCtx, service) => {
+    try {
+      register(targetCtx, service);
+    } catch (e) {
+      warnFailure(e);
+    }
   };
 
-  let service;
-  try {
-    service = svc(ctx, name);
-  } catch (e) {
-    fail(e);
-  }
-
+  const service = svc(ctx, name);
   if (service) {
-    try {
-      register(ctx, service);
-    } catch (e) {
-      fail(e);
-    }
+    runRegister(ctx, service);
     return;
   }
 
+  noteWaiting(ctx, name);
   try {
     ctx.inject([name], (inner) => {
       const injected = svc(inner, name);
-      if (!injected) return;
-      try {
-        register(inner, injected);
-      } catch (e) {
-        throw new Error(`[rp-card-plugin] 注册 ${name} 失败：${e && e.message ? e.message : e}`);
+      if (!injected) {
+        logHost(inner, 'warn', `[rp-card-plugin] 服务 "${name}" 已就绪但读取不到实现，已跳过对应能力。`);
+        return;
       }
+      runRegister(inner, injected);
     });
   } catch (e) {
-    fail(e);
+    warnFailure(e);
   }
 }
 

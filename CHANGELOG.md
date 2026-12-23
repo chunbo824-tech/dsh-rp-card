@@ -1,5 +1,17 @@
 # 更新记录
 
+## 1.8.6
+
+加强 DSH 宿主兼容性防护：用精确的版本区间让不兼容宿主提前拦截，同时让插件在局部 API 缺失或注册失败时只停用对应能力，不再拖垮整个插件；新增真实宿主冒烟测试与发布前组合预检。
+
+- 宿主版本门控：`package.json` 新增 `engines.dsh: ">=0.3.0-rc.4 <0.4.0-0"`。下界包含已核对兼容的 `0.3.0-rc.4`（与当前 `0.3.0-rc.5` 上插件使用的宿主接口实现一致），上界排除 `0.4.0` 的全部预发布与正式版；当前宿主是 `0.3.0-rc.5`，不再无版本限制地放行任意 DSH 版本。
+- 局部失败隔离：`index.js` 的 `bindService` 改为按服务动态注册；某服务尚未就绪时记录一次 info 日志并延迟注册，某项能力注册失败时写宿主 warning 日志、只停用该项，其余工具、命令与系统提示词继续注册；日志不可用不影响插件加载。
+- 真实宿主冒烟测试：新增 `tests/host-smoke.test.mjs`、`tests/helpers/host-runtime.mjs` 与 `tests/fixtures/host-child.mjs`，使用当前 DSH Desktop 自带的 Electron/Cordis 及真实 `SystemPrompt`、`ToolsService`、`CommandRuntime`、原生工具注册表加载插件，验证版本门控放行、9 个工具、2 个命令、`rp-card-workflow` 提示词段注册、无警告日志，以及卸载后全部清理；并用宿主真实 `evaluatePluginCompatibility` 锁定版本上下界。
+- 注入时序测试改用当前宿主 Cordis：重写 `tests/inject.test.mjs`，不再读取 npm 全局旧版 `dsh 0.1.7-rc.2` 的 Cordis，也不再静默跳过（找不到当前宿主时在测试结果中明确 `skipped`）；覆盖“插件先于服务加载”和“单个工具注册失败不阻断其余能力并记录一条警告”两种场景。
+- 发布前组合预检：新增 `scripts/host-preflight.mjs` 与 `npm run preflight:host`。DSH CLI 拒绝直接对 Electron 托管的 `desktop` profile 运行 `--dump-config`，因此脚本在临时 `DSH_HOME` 下创建只启用 `dsh-rp-card` 的沙箱 profile 执行预检，验证 `engines.dsh` 未被拒绝、`cordis.patch.yml` 命中 `rp-card` 行、无未命中 patch 告警；脚本已加入 `files` 随包分发。
+- 测试与打包：新增/更新测试后共 63 个测试文件、247 项全量通过；`npm pack --dry-run` 共 68 个文件且包含预检脚本。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.8.5`。
+
 ## 1.8.5
 
 修复开场白导入导出字段，新增 Seedream 模型可选，并加强流程状态、异常输入与供应商网络请求的保护。

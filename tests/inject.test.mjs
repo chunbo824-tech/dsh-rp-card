@@ -1,44 +1,33 @@
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import fs from 'node:fs';
-import os from 'node:os';
-import { pathToFileURL } from 'node:url';
+import { missingHostReason, parseHostChild, resolveCurrentHost, runHostChild } from './helpers/host-runtime.mjs';
 
-// 只在测试中使用已安装 DSH 的 Cordis；插件运行时不依赖它。
-const CORDIS_CANDIDATES = [
-  process.env.DSH_CORDIS_PATH,
-  path.join(os.homedir(), 'AppData/Roaming/npm/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/cordis/lib/index.js'),
-  path.join(os.homedir(), '.npm-global/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/cordis/lib/index.js'),
-  '/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/cordis/lib/index.js',
-].filter(Boolean);
-const cordisPath = CORDIS_CANDIDATES.find((p) => fs.existsSync(p));
-if (!cordisPath) {
-  console.log('skip: 未找到 Cordis 安装路径，跳过注入时序测试');
-  process.exit(0);
-}
+// 使用当前 DSH Desktop 自带的 Cordis（而不是 npm 全局旧版 dsh 的 Cordis）。
+// 找不到宿主时明确标记跳过，不再用 process.exit(0) 静默通过。
+const host = resolveCurrentHost();
+const skip = host ? false : missingHostReason();
+const EXPECTED_REGISTERED = [
+  'command:card-build', 'command:card-review', 'prompt:rp-card-workflow',
+  'tool:card_avatar', 'tool:card_build', 'tool:card_evaluate', 'tool:card_library',
+  'tool:card_platform', 'tool:card_review', 'tool:image_asset', 'tool:local_test', 'tool:trigger_check',
+].sort();
 
-const { Context } = await import(pathToFileURL(cordisPath).href);
-const pluginUrl = pathToFileURL(path.resolve(import.meta.dirname, '..', 'index.js')).href;
-const plugin = await import(pluginUrl);
+test('当前宿主 Cordis：插件先于服务加载，待服务就绪后再注册', { skip }, () => {
+  const result = runHostChild('timing');
+  const data = parseHostChild(result, 'timing');
+  assert.equal(data.ok, true);
+  assert.deepEqual(data.registered, EXPECTED_REGISTERED, '服务就绪后应完成全部注册');
+  assert.equal(data.waitingNotices.length, 3, '三个尚未就绪的服务应各提示一次');
+});
 
-const registered = [];
-const tick = () => new Promise((r) => setTimeout(r, 30));
-
-const ctx = new Context();
-// 关键时序：插件先于服务加载，复现真实 profile 中的加载顺序。
-ctx.plugin({ apply: plugin.apply });
-await tick();
-assert.deepEqual(registered, [], '服务尚未提供时不应注册任何东西');
-
-ctx.provide('commands', { register: (d) => { registered.push(`command:${d.name}`); return () => {}; } });
-ctx.provide('tools', { register: (d) => { registered.push(`tool:${d.name}`); return () => {}; } });
-ctx.provide('systemPrompt', { section: (s) => { registered.push(`prompt:${s.name}`); return () => {}; } });
-await tick();
-
-assert.deepEqual(
-  registered.sort(),
-  ['command:card-build', 'command:card-review', 'prompt:rp-card-workflow', 'tool:card_build', 'tool:image_asset', 'tool:card_evaluate', 'tool:card_library', 'tool:card_review', 'tool:card_avatar', 'tool:card_platform', 'tool:trigger_check', 'tool:local_test'].sort(),
-  `服务就绪后应完成注册，实际：${JSON.stringify(registered)}`,
-);
-console.log('inject registration test passed:', registered.join(', '));
-process.exit(0);
+test('当前宿主 Cordis：单个工具注册失败只停用该项并记录警告，其余能力继续注册', { skip }, () => {
+  const result = runHostChild('failure');
+  const data = parseHostChild(result, 'failure');
+  assert.equal(data.ok, true);
+  assert.equal(data.toolCalls, 9, '所有九个工具注册都应被尝试');
+  assert.ok(!data.registered.includes('tool:card_build'), '失败的工具不应出现在已注册清单里');
+  assert.ok(data.registered.includes('command:card-build'), '命令注册不应被工具注册失败阻断');
+  assert.ok(data.registered.includes('prompt:rp-card-workflow'), '系统提示词注册不应被工具注册失败阻断');
+  assert.equal(data.registered.length, EXPECTED_REGISTERED.length - 1, '除失败的工具外其余注册都应成功');
+  assert.equal(data.warnings.length, 1, '注册失败应只写一条警告日志');
+});
