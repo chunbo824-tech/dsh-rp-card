@@ -23,7 +23,7 @@ const EXPECTED_REGISTERED = [
   ...EXPECTED_COMMANDS.map((name) => `command:${name}`),
   'prompt:rp-card-workflow',
 ].sort();
-// 版本边界：0.3.0-rc.3 及更早、0.4.0-0 及以后（含 0.4.0 预发布）拒绝；其余 0.3.x 放行。
+// 版本边界：0.3.0-rc.3 及更早、0.5.0-0 及以后（含 0.5.0 预发布）拒绝；0.3.x 与 0.4.x 放行。
 const BOUNDARY_CASES = [
   ['0.3.0-rc.3', false],
   ['0.3.0-rc.4', true],
@@ -33,9 +33,13 @@ const BOUNDARY_CASES = [
   ['0.3.0', true],
   ['0.3.1-alpha.1', true],
   ['0.3.99', true],
-  ['0.4.0-alpha.1', false],
-  ['0.4.0-rc.1', false],
-  ['0.4.0', false],
+  ['0.4.0-alpha.1', true],
+  ['0.4.0-rc.1', true],
+  ['0.4.0', true],
+  ['0.4.9', true],
+  ['0.5.0-alpha.1', false],
+  ['0.5.0-rc.1', false],
+  ['0.5.0', false],
   ['1.0.0', false],
 ];
 

@@ -1,5 +1,14 @@
 # 更新记录
 
+## 1.8.7
+
+适配 DSH 0.4.x：核对 0.3.0-rc.5 → 0.4.0-rc.1 的升级说明并在真实 0.4.0-rc.1 宿主验证宿主侧接口实际兼容，更新版本边界，未改动宿主接口调用代码。
+
+- 兼容性核对：当前运行宿主为 `0.4.0-rc.1`（Cordis `4.3.0`）。升级说明中涉及插件所用接口的条目为 `remote.credentials` → `remote:credentials` 的 Cordis 关联服务键名迁移；0.4.0-rc.1 仍对旧点号键名提供静默规范化兼容，客户端保持 `['slots', 'remote', 'remote.credentials']` 以同时兼容仍在下界内的 0.3.x 宿主（0.3.x 的 Cordis 4.2.1 不识别冒号键名）。`ctx.agentLoop.create()` 迁移项不适用（插件未调用）；`ctx.agents.currentInitiator()` 与 `workingDirectory.get()/ensure()` 经源码核对仍在；`tools.register()/guard()`、`commands.register()`、`systemPrompt.section()` 与工具视图/设置页 slot 经真实宿主冒烟和运行态检查验证可用。
+- 版本边界：`engines.dsh` 由 `>=0.3.0-rc.4 <0.4.0-0` 更新为 `>=0.3.0-rc.4 <0.5.0-0`：继续放行已核对的 0.3.x，新增放行 0.4.x 全部预发布、正式与补丁版本，仍拒绝 0.5.0 及以上（含预发布）以及 0.3.0-rc.3 及更早版本。边界用例由真实宿主 `evaluatePluginCompatibility` 锁定。
+- 验证：在 `0.4.0-rc.1` 真实宿主服务（`SystemPrompt`、`ToolsService`、`CommandRuntime`、原生工具注册表）中加载插件，9 个工具、2 个命令与 `rp-card-workflow` 提示词段注册成功、无警告日志、卸载后全部清理；全量 63 个测试文件 / 247 项通过，`npm run preflight:host` 组合预检通过。
+- 回退：`dsh plugin --profile desktop add dsh-rp-card@1.8.6`。
+
 ## 1.8.6
 
 加强 DSH 宿主兼容性防护：用精确的版本区间让不兼容宿主提前拦截，同时让插件在局部 API 缺失或注册失败时只停用对应能力，不再拖垮整个插件；新增真实宿主冒烟测试与发布前组合预检。
